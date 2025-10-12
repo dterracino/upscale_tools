@@ -1,0 +1,20 @@
+# Core ML dependencies
+torch>=2.0.0
+torchvision>=0.15.0
+
+# Real-ESRGAN and its foundation
+# NOTE: Installing basicsr from GitHub instead of PyPI because the PyPI version
+# (1.4.2) has a bug with modern torchvision. The GitHub version has the fix!
+git+https://github.com/XPixelGroup/BasicSR.git
+realesrgan>=0.3.0
+facexlib>=0.3.0
+
+# Image processing
+Pillow>=9.0.0
+numpy>=1.21.0,<2.0.0
+
+# Color science and optimization
+scikit-learn>=1.0.0
+
+# Beautiful CLI output
+rich>=13.0.0

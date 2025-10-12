@@ -1,0 +1,16 @@
+numpy
+pillow
+scikit-learn
+rich
+
+# PyTorch with CUDA 12.1 support (fast AI upscaling!)
+torch>=2.0.0+cu121
+torchvision>=0.15.0+cu121
+--extra-index-url https://download.pytorch.org/whl/cu121
+
+# Real-ESRGAN and dependencies
+realesrgan
+basicsr>=1.4.2
+facexlib>=0.3.0
+gfpgan>=1.3.8
+opencv-python
