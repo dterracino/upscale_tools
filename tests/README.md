@@ -1,0 +1,66 @@
+# Unit Tests for upscale_tools
+
+This directory contains comprehensive unit tests for the upscale_tools package.
+
+## Running Tests
+
+From the repository root, run:
+
+```bash
+python -m unittest discover upscale_tools/tests
+```
+
+Or to run specific test modules:
+
+```bash
+python -m unittest upscale_tools.tests.test_utils -v
+```
+
+## Test Coverage
+
+### test_utils.py
+
+Provides complete coverage of the `utils.py` module with 21 test cases:
+
+#### TestCheckDependencies (4 tests)
+- Tests dependency checking functionality
+- Validates behavior when dependencies are available/missing
+- Verifies error messages contain installation instructions
+
+#### TestEstimateMemoryUsage (7 tests)
+- Tests memory estimation calculations
+- Validates scaling behavior with different image sizes
+- Tests with both 2x and 4x upscale factors
+- Verifies output is in GB units
+- Tests edge cases (small/large images)
+
+#### TestUpscaleImage (8 tests)
+- Tests the one-shot upscale_image() convenience function
+- Validates parameter handling (scale, alpha, model_name, gpu_id)
+- Tests with and without alpha channel
+- Verifies proper integration with ImageUpscaler class
+- Uses mocks to avoid requiring ML dependencies
+
+#### TestUtilsIntegration (2 tests)
+- Integration tests for the utils module
+- Validates imports and cross-function behavior
+
+## Requirements
+
+The tests require:
+- Python 3.8+
+- Pillow (PIL)
+- numpy
+
+These are minimal requirements for running the tests. The actual upscaling functionality requires additional dependencies (torch, realesrgan, etc.), but tests use mocks to avoid this requirement.
+
+## Test Strategy
+
+Tests use the following strategies:
+- **Unit testing**: Each function is tested in isolation
+- **Mocking**: ML dependencies are mocked to avoid requiring heavy packages
+- **Edge case testing**: Tests cover various input scenarios
+- **Integration testing**: Cross-function behavior is validated
+- **Type checking**: Return types are validated
+
+All tests are designed to run quickly without requiring GPU or ML model downloads.
