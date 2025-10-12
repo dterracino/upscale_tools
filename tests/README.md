@@ -18,6 +18,43 @@ python -m unittest upscale_tools.tests.test_utils -v
 
 ## Test Coverage
 
+### test_upscaler.py
+
+Provides complete coverage of the `upscaler.py` module with 27 test cases:
+
+#### TestImageUpscalerInit (10 tests)
+- Tests initialization with default parameters
+- Tests custom scale, model_name, and gpu_id parameters
+- Tests device selection (CPU auto-detect, GPU auto-detect, specific GPU, force CPU)
+- Tests ImportError when dependencies are missing
+- Tests initialization with all parameters
+
+#### TestImageUpscalerLoadModel (7 tests)
+- Tests model loading with different model names (RealESRGAN_x4plus, x2plus, RealESRNet_x4plus)
+- Tests ValueError for unknown models
+- Tests custom model_path parameter
+- Tests upsampler configuration (tile, tile_pad, pre_pad, half, device)
+- Uses mocks to avoid requiring actual model downloads
+
+#### TestImageUpscalerUpscale (6 tests)
+- Tests basic upscaling without alpha channel
+- Tests upscaling with alpha channel (Lanczos resizing)
+- Tests RuntimeError when model not loaded
+- Tests GPU out of memory error handling with helpful message
+- Tests that other RuntimeErrors are re-raised
+- Validates image format conversions (RGB to BGR and back)
+
+#### TestImageUpscalerGetDeviceInfo (3 tests)
+- Tests device info for CPU mode
+- Tests device info for GPU mode (with name and VRAM)
+- Tests device info with default GPU index
+
+#### TestImageUpscalerIntegration (4 tests)
+- Tests that ImageUpscaler can be imported
+- Tests typical workflow: init -> load_model -> upscale
+- Tests all documented model names work
+- Tests device consistency throughout the workflow
+
 ### test_utils.py
 
 Provides complete coverage of the `utils.py` module with 21 test cases:
