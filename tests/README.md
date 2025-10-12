@@ -22,7 +22,7 @@ python -m unittest upscale_tools.tests.test_utils -v
 
 Provides complete coverage of the `image_io.py` module with 44 test cases:
 
-#### TestLoadImage (15 tests)
+#### TestLoadImage (12 tests)
 - Tests image loading functionality
 - Validates handling of RGB, RGBA, LA, and palette images
 - Tests transparency detection and alpha channel extraction
@@ -30,7 +30,7 @@ Provides complete coverage of the `image_io.py` module with 44 test cases:
 - Tests error handling for missing and invalid files
 - Verifies alpha channel values are preserved correctly
 
-#### TestSaveImage (18 tests)
+#### TestSaveImage (15 tests)
 - Tests image saving functionality
 - Validates format-specific options (PNG, JPEG, WebP)
 - Tests alpha channel handling and restoration
