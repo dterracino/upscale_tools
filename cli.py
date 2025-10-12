@@ -1,0 +1,187 @@
+"""
+Command-line interface for upscale_tools.
+
+This is a THIN CLI layer - it only handles argument parsing and calls
+the core functions. All actual logic lives in other modules.
+"""
+
+import argparse
+import sys
+from pathlib import Path
+
+from .upscaler import ImageUpscaler
+from .image_io import load_image, save_image, get_image_info
+from .utils import check_dependencies, estimate_memory_usage
+
+
+def parse_args():
+    """Parse command-line arguments."""
+    parser = argparse.ArgumentParser(
+        description='🤖 AI-powered image upscaling using Real-ESRGAN',
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+Examples:
+  %(prog)s image.jpg --scale 4x
+  %(prog)s image.png --scale 2x --output upscaled.png
+  %(prog)s image.jpg --scale 4x --model RealESRNet_x4plus --gpu-id 0
+  %(prog)s image.png --scale 4x --gpu-id -1  # Use CPU
+        """
+    )
+    
+    # Required arguments
+    parser.add_argument('input', 
+                       help='Input image file path')
+    
+    # Upscaling options
+    parser.add_argument('--scale', 
+                       choices=['2x', '4x'], 
+                       default='4x',
+                       help='Upscaling factor (default: 4x)')
+    
+    parser.add_argument('--model', 
+                       choices=['RealESRGAN_x4plus', 'RealESRNet_x4plus', 'RealESRGAN_x2plus'],
+                       default='RealESRGAN_x4plus',
+                       help='Which Real-ESRGAN model to use (default: RealESRGAN_x4plus)')
+    
+    # GPU options
+    parser.add_argument('--gpu-id', 
+                       type=int,
+                       metavar='ID',
+                       help='GPU device ID to use (-1 for CPU, omit for auto-detect)')
+    
+    # Output options
+    parser.add_argument('--output', '-o',
+                       metavar='PATH',
+                       help='Output file path (default: adds "_upscaled" suffix)')
+    
+    parser.add_argument('--format',
+                       choices=['png', 'jpg', 'webp'],
+                       help='Output format (default: same as input)')
+    
+    parser.add_argument('--quality',
+                       type=int,
+                       default=95,
+                       metavar='Q',
+                       help='JPEG quality 0-100 (default: 95)')
+    
+    return parser.parse_args()
+
+
+def main():
+    """CLI entry point for upscale_tools."""
+    args = parse_args()
+    
+    # Check dependencies first
+    deps_ok, error_msg = check_dependencies()
+    if not deps_ok:
+        print(error_msg, file=sys.stderr)
+        sys.exit(1)
+    
+    # Parse scale
+    scale_factor = int(args.scale.replace('x', ''))
+    
+    # Validate input file
+    input_path = Path(args.input)
+    if not input_path.exists():
+        print(f"❌ Error: Input file not found: {input_path}", file=sys.stderr)
+        sys.exit(1)
+    
+    # Determine output path
+    if args.output:
+        output_path = Path(args.output)
+    else:
+        # Default: add "_upscaled" suffix
+        output_path = input_path.parent / f"{input_path.stem}_upscaled{input_path.suffix}"
+    
+    # Print header
+    print(f"🤖 AI Image Upscaling")
+    print(f"   Input: {input_path}")
+    print(f"   Output: {output_path}")
+    print(f"   Scale: {args.scale}")
+    print(f"   Model: {args.model}")
+    
+    # Load image using our image_io module
+    print(f"\n📂 Loading image...")
+    try:
+        img, alpha_channel, original_format = load_image(input_path)
+        
+        if alpha_channel is not None:
+            print(f"   ✓ Transparency detected - alpha channel preserved")
+        
+        original_width, original_height = img.size
+        print(f"   ✓ Loaded: {original_width}×{original_height} pixels")
+        
+    except (FileNotFoundError, IOError) as e:
+        print(f"❌ Error: {e}", file=sys.stderr)
+        sys.exit(1)
+    
+    # Estimate memory usage
+    estimated_gb = estimate_memory_usage(original_width, original_height, scale_factor)
+    new_width = original_width * scale_factor
+    new_height = original_height * scale_factor
+    
+    print(f"\n🔬 Processing:")
+    print(f"   Upscaling: {original_width}×{original_height} → {new_width}×{new_height}")
+    print(f"   Estimated memory: ~{estimated_gb:.1f}GB")
+    
+    # Initialize upscaler
+    try:
+        upscaler = ImageUpscaler(
+            scale=scale_factor,
+            model_name=args.model,
+            gpu_id=args.gpu_id
+        )
+        
+        device_info = upscaler.get_device_info()
+        print(f"   Device: {device_info}")
+        
+        print(f"\n⏳ Loading AI model ({args.model})...")
+        upscaler.load_model()
+        print(f"   ✓ Model loaded")
+        
+        print(f"\n🤖 Running neural network upscaling...")
+        upscaled_img, upscaled_alpha = upscaler.upscale(img, alpha_channel)
+        print(f"   ✓ Upscaling complete! ({upscaled_img.size[0]}×{upscaled_img.size[1]})")
+        
+    except RuntimeError as e:
+        print(f"\n❌ Upscaling failed: {e}", file=sys.stderr)
+        sys.exit(1)
+    except Exception as e:
+        print(f"\n❌ Unexpected error: {e}", file=sys.stderr)
+        sys.exit(1)
+    
+    # Save output using our image_io module
+    print(f"\n💾 Saving...")
+    try:
+        # Determine format
+        output_format = args.format.upper() if args.format else None
+        
+        # Save using our image_io function
+        save_image(
+            upscaled_img,
+            output_path,
+            alpha=upscaled_alpha,
+            format=output_format,
+            quality=args.quality
+        )
+        
+        # Report what we saved
+        if upscaled_alpha is not None:
+            print(f"   ✓ Alpha channel restored")
+        
+        if output_format == 'WEBP' or (not output_format and output_path.suffix.lower() == '.webp'):
+            print(f"   ✓ Saved as WebP (lossless)")
+        elif output_format == 'JPEG' or (not output_format and output_path.suffix.lower() in ('.jpg', '.jpeg')):
+            print(f"   ✓ Saved as JPEG (quality={args.quality})")
+        else:
+            print(f"   ✓ Saved as PNG")
+        
+        print(f"\n✨ Success! Upscaled image saved to: {output_path}")
+        
+    except IOError as e:
+        print(f"\n❌ Error: {e}", file=sys.stderr)
+        sys.exit(1)
+
+
+if __name__ == '__main__':
+    main()
