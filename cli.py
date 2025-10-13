@@ -13,6 +13,7 @@ from .upscaler import ImageUpscaler
 from .image_io import load_image, save_image, get_image_info
 from .utils import check_dependencies, estimate_memory_usage
 
+from stopwatch import Stopwatch
 
 def parse_args():
     """Parse command-line arguments."""
@@ -126,22 +127,25 @@ def main():
     
     # Initialize upscaler
     try:
-        upscaler = ImageUpscaler(
-            scale=scale_factor,
-            model_name=args.model,
-            gpu_id=args.gpu_id
-        )
-        
-        device_info = upscaler.get_device_info()
-        print(f"   Device: {device_info}")
-        
-        print(f"\n⏳ Loading AI model ({args.model})...")
-        upscaler.load_model()
-        print(f"   ✓ Model loaded")
-        
-        print(f"\n🤖 Running neural network upscaling...")
-        upscaled_img, upscaled_alpha = upscaler.upscale(img, alpha_channel)
-        print(f"   ✓ Upscaling complete! ({upscaled_img.size[0]}×{upscaled_img.size[1]})")
+        with Stopwatch() as sw:
+            upscaler = ImageUpscaler(
+                scale=scale_factor,
+                model_name=args.model,
+                gpu_id=args.gpu_id
+            )
+            
+            device_info = upscaler.get_device_info()
+            print(f"   Device: {device_info}")
+            
+            print(f"\n⏳ Loading AI model ({args.model})...")
+            upscaler.load_model()
+            print(f"   ✓ Model loaded")
+            sw.lap("Model load")
+            
+            print(f"\n🤖 Running neural network upscaling...")
+            upscaled_img, upscaled_alpha = upscaler.upscale(img, alpha_channel)
+            print(f"   ✓ Upscaling complete! ({upscaled_img.size[0]}×{upscaled_img.size[1]})")
+            sw.lap("Upscaling")
         
     except RuntimeError as e:
         print(f"\n❌ Upscaling failed: {e}", file=sys.stderr)
