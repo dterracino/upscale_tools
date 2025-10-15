@@ -15,6 +15,15 @@ from .utils import check_dependencies, estimate_memory_usage
 
 from stopwatch import Stopwatch
 
+def format_file_size(bytes_size: int) -> str:
+    """Format file size in human-readable format."""
+    size = float(bytes_size)  # Convert to float for division
+    for unit in ['B', 'KB', 'MB', 'GB']:
+        if size < 1024.0:
+            return f"{size:.2f} {unit}"
+        size /= 1024.0
+    return f"{size:.2f} TB"
+
 def parse_args():
     """Parse command-line arguments."""
     parser = argparse.ArgumentParser(
@@ -87,6 +96,9 @@ def main():
         print(f"❌ Error: Input file not found: {input_path}", file=sys.stderr)
         sys.exit(1)
     
+    # Get input file size
+    input_file_size = input_path.stat().st_size
+
     # Determine output path
     if args.output:
         output_path = Path(args.output)
@@ -180,6 +192,19 @@ def main():
         else:
             print(f"   ✓ Saved as PNG")
         
+        # Get output file size and compare
+        output_file_size = output_path.stat().st_size
+        size_increase = output_file_size - input_file_size
+        size_increase_percent = (size_increase / input_file_size) * 100
+        
+        print(f"\n📊 File Size Comparison:")
+        print(f"   Input:  {format_file_size(input_file_size)}")
+        print(f"   Output: {format_file_size(output_file_size)}")
+        if size_increase >= 0:
+            print(f"   Increase: {format_file_size(size_increase)} (+{size_increase_percent:.1f}%)")
+        else:
+            print(f"   Decrease: {format_file_size(abs(size_increase))} ({size_increase_percent:.1f}%)")
+
         print(f"\n✨ Success! Upscaled image saved to: {output_path}")
         
     except IOError as e:
