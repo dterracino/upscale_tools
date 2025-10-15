@@ -11,6 +11,12 @@ Scale = Literal[2, 4, 8]
 ModelChoice = Literal["RealESRGAN_x2plus", "RealESRGAN_x4plus", "RealESRNet_x4plus"]
 
 def pil_to_bgr(img_pil):
+    """
+    Convert PIL Image to BGR numpy array (3 channels only).
+    
+    Note: This function converts to RGB first, which strips any alpha channel.
+    This is intentional - quality enhancement operations work on color channels only.
+    """
     import numpy as np
     from PIL import Image
     arr = np.array(img_pil.convert("RGB"))
@@ -41,9 +47,23 @@ class QualityEnhancer:
         auto_preclean: Literal["auto","on","off"] = "auto"
     ) -> np.ndarray:
         """
-        hr_bgr: upscaled image (BGR, uint8)
-        lr_bgr: original input at low-res (BGR, uint8) used for back-projection consistency
-        scale:  overall scale factor used to produce hr_bgr from lr_bgr
+        Apply quality enhancement to an upscaled image.
+        
+        This function works on 3-channel BGR images only (no alpha channel).
+        If your image has transparency, process the RGB channels separately
+        and preserve the alpha channel independently.
+        
+        Args:
+            hr_bgr: upscaled image (BGR, uint8, 3 channels)
+            lr_bgr: original input at low-res (BGR, uint8, 3 channels) used for back-projection
+            scale: overall scale factor used to produce hr_bgr from lr_bgr
+            enable_quality: whether to apply quality enhancement
+            quality_strength: enhancement strength 0-100
+            enable_backprojection: whether to apply back-projection refinement
+            auto_preclean: pre-cleaning mode (currently unused)
+            
+        Returns:
+            Enhanced image (BGR, uint8, 3 channels)
         """
         out = hr_bgr.copy()
 

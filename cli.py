@@ -175,9 +175,22 @@ def main():
 
                 from .quality_enhance import QualityEnhancer, pil_to_bgr, bgr_to_pil
                 qe = QualityEnhancer()
+                
+                # NOTE: Quality enhancement only processes RGB channels, not alpha.
+                # This is correct because:
+                # 1. Alpha represents transparency, not image quality/detail
+                # 2. Enhancement operations (unsharp, CLAHE, back-projection) are designed
+                #    for color/detail enhancement, not transparency
+                # 3. The alpha channel was already upscaled using Lanczos interpolation,
+                #    which is appropriate for transparency data
+                # 4. Processing alpha with these operations could introduce unwanted artifacts
+                #
+                # The upscaled_alpha channel will be recombined with the enhanced RGB
+                # image when saving, preserving transparency correctly.
+                
                 # Convert PIL -> BGR (numpy)
-                lr_bgr = pil_to_bgr(img)
-                hr_bgr = pil_to_bgr(upscaled_img)
+                lr_bgr = pil_to_bgr(img)           # Original low-res RGB (no alpha)
+                hr_bgr = pil_to_bgr(upscaled_img)  # Upscaled RGB (no alpha)
                 hr_refined = qe.refine_bgr(
                     hr_bgr, lr_bgr, scale_factor,
                     enable_quality=True,
