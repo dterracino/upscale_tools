@@ -159,7 +159,9 @@ class ImageUpscaler:
         upscaled_img = Image.fromarray(output_rgb)
         
         # Upscale alpha channel if provided
-        # We use simple Lanczos for alpha since it's just transparency, not detail
+        # We use simple Lanczos interpolation for alpha since it represents transparency,
+        # not image detail. AI upscaling is unnecessary and could introduce artifacts.
+        # The alpha channel will remain separate and can be recombined when saving.
         upscaled_alpha = None
         if alpha is not None:
             new_size = upscaled_img.size
