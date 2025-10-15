@@ -41,7 +41,11 @@ Examples:
     # Required arguments
     parser.add_argument('input', 
                        help='Input image file path')
-    
+    parser.add_argument('--quality', action='store_true', help='Enable quality enhancement (sharpen + local contrast + back-projection)')
+    parser.add_argument('--quality-strength', type=int, default=60, help='Quality enhancement strength (0-100, default 60)')
+    parser.add_argument('--no-backproj', dest='backproj', action='store_false', help='Disable back-projection refinement')
+    parser.set_defaults(backproj=True)
+
     # Upscaling options
     parser.add_argument('--scale', 
                        choices=['2x', '4x'], 
@@ -156,8 +160,31 @@ def main():
             
             print(f"\n🤖 Running neural network upscaling...")
             upscaled_img, upscaled_alpha = upscaler.upscale(img, alpha_channel)
+
             print(f"   ✓ Upscaling complete! ({upscaled_img.size[0]}×{upscaled_img.size[1]})")
             sw.lap("Upscaling")
+
+            # --- Optional quality enhancement ---
+            if args.quality:
+
+                print(f"\n✨ Applying quality enhancement (strength={args.quality_strength})...")
+
+                from .quality_enhance import QualityEnhancer, pil_to_bgr, bgr_to_pil
+                qe = QualityEnhancer()
+                # Convert PIL -> BGR (numpy)
+                lr_bgr = pil_to_bgr(img)
+                hr_bgr = pil_to_bgr(upscaled_img)
+                hr_refined = qe.refine_bgr(
+                    hr_bgr, lr_bgr, scale_factor,
+                    enable_quality=True,
+                    quality_strength=args.quality_strength,
+                    enable_backprojection=args.backproj,
+                    auto_preclean="auto"
+                )
+                # Convert back to PIL
+                upscaled_img = bgr_to_pil(hr_refined)
+                print(f"   ✓ Quality enhancement complete")
+                sw.lap("Quality enhancement")
         
     except RuntimeError as e:
         print(f"\n❌ Upscaling failed: {e}", file=sys.stderr)

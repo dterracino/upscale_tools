@@ -9,6 +9,9 @@ git+https://github.com/XPixelGroup/BasicSR.git
 realesrgan>=0.3.0
 facexlib>=0.3.0
 
+# Enhancement filters
+opencv-python>=4.9.0
+
 # Image processing
 Pillow>=9.0.0
 numpy>=1.21.0,<2.0.0
