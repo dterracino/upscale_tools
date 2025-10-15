@@ -12,8 +12,7 @@ from pathlib import Path
 from .upscaler import ImageUpscaler
 from .image_io import load_image, save_image, get_image_info
 from .utils import check_dependencies, estimate_memory_usage
-
-from stopwatch import Stopwatch
+from .stopwatch import Stopwatch
 
 def format_file_size(bytes_size: int) -> str:
     """Format file size in human-readable format."""
@@ -41,9 +40,14 @@ Examples:
     # Required arguments
     parser.add_argument('input', 
                        help='Input image file path')
-    parser.add_argument('--quality', action='store_true', help='Enable quality enhancement (sharpen + local contrast + back-projection)')
-    parser.add_argument('--quality-strength', type=int, default=60, help='Quality enhancement strength (0-100, default 60)')
-    parser.add_argument('--no-backproj', dest='backproj', action='store_false', help='Disable back-projection refinement')
+    
+    # Quality enhancement options
+    parser.add_argument('--enhance', action='store_true', 
+                       help='Enable quality enhancement (sharpen + local contrast + back-projection)')
+    parser.add_argument('--enhance-strength', type=int, default=60, 
+                       help='Quality enhancement strength (0-100, default 60)')
+    parser.add_argument('--no-backproj', dest='backproj', action='store_false', 
+                       help='Disable back-projection refinement')
     parser.set_defaults(backproj=True)
 
     # Upscaling options
@@ -72,7 +76,7 @@ Examples:
                        choices=['png', 'jpg', 'webp'],
                        help='Output format (default: same as input)')
     
-    parser.add_argument('--quality',
+    parser.add_argument('--jpeg-quality',
                        type=int,
                        default=95,
                        metavar='Q',
@@ -165,9 +169,9 @@ def main():
             sw.lap("Upscaling")
 
             # --- Optional quality enhancement ---
-            if args.quality:
+            if args.enhance:
 
-                print(f"\n✨ Applying quality enhancement (strength={args.quality_strength})...")
+                print(f"\n✨ Applying quality enhancement (strength={args.enhance_strength})...")
 
                 from .quality_enhance import QualityEnhancer, pil_to_bgr, bgr_to_pil
                 qe = QualityEnhancer()
@@ -177,7 +181,7 @@ def main():
                 hr_refined = qe.refine_bgr(
                     hr_bgr, lr_bgr, scale_factor,
                     enable_quality=True,
-                    quality_strength=args.quality_strength,
+                    quality_strength=args.enhance_strength,
                     enable_backprojection=args.backproj,
                     auto_preclean="auto"
                 )
@@ -205,7 +209,7 @@ def main():
             output_path,
             alpha=upscaled_alpha,
             format=output_format,
-            quality=args.quality
+            quality=args.jpeg_quality
         )
         
         # Report what we saved
@@ -215,7 +219,7 @@ def main():
         if output_format == 'WEBP' or (not output_format and output_path.suffix.lower() == '.webp'):
             print(f"   ✓ Saved as WebP (lossless)")
         elif output_format == 'JPEG' or (not output_format and output_path.suffix.lower() in ('.jpg', '.jpeg')):
-            print(f"   ✓ Saved as JPEG (quality={args.quality})")
+            print(f"   ✓ Saved as JPEG (quality={args.jpeg_quality})")
         else:
             print(f"   ✓ Saved as PNG")
         
