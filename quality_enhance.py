@@ -33,8 +33,9 @@ class QualityEnhancer:
       upscaler(img_bgr: np.ndarray, step_scale: int, model_name: str, **kwargs) -> np.ndarray (BGR)
     For this repo we won't call the upscaler here; we run enhancement on the upscaled output.
     """
-    def __init__(self):
-        pass
+    def __init__(self, blockiness_thresh=6.0, lap_var_thresh=100.0):
+        self.blockiness_thresh = blockiness_thresh
+        self.lap_var_thresh = lap_var_thresh
 
     def refine_bgr(
         self,
@@ -69,6 +70,13 @@ class QualityEnhancer:
 
         if not enable_quality:
             return out
+
+        # optional pre-clean (HR)
+        if self._should_preclean(out, auto_preclean):
+            # keep it gentle; bump h to 4–5 only for nasty inputs
+            out = cv2.fastNlMeansDenoisingColored(
+                out, None, h=3, hColor=3, templateWindowSize=7, searchWindowSize=21
+            )
 
         s = np.clip(quality_strength, 0, 100) / 100.0
 
@@ -115,16 +123,59 @@ class QualityEnhancer:
         return out.astype(np.uint8)
     
     def _looks_blocky_or_noisy(self, img_bgr):
+        """
+        Returns True if the (HR) image likely needs pre-clean.
+        Guards tiny images; uses a downscaled preview for huge ones.
+        """
         g = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
-        lap_var = cv2.Laplacian(g, cv2.CV_32F).var()
-        bx = np.abs(np.diff(g, axis=1)[:, ::8]).mean()
-        by = np.abs(np.diff(g, axis=0)[::8, :]).mean()
-        return (bx + by > 6.0 and lap_var < 100.0)
+        h, w = g.shape
+
+        # ---- size guards ----
+        # Tiny HR: skip pre-clean entirely (too easy to over-smooth).
+        MIN_DIM = 256            # tweakable
+        if min(h, w) < MIN_DIM:
+            return False
+
+        # Build a preview for fast/stable metrics on very large images.
+        # Keeping max side to 1024 is a good balance.
+        MAX_PREVIEW_SIDE = 1024  # tweakable
+        if max(h, w) > MAX_PREVIEW_SIDE:
+            scale = MAX_PREVIEW_SIDE / max(h, w)
+            pw, ph = int(w * scale), int(h * scale)
+            g_small = cv2.resize(g, (pw, ph), interpolation=cv2.INTER_AREA)
+        else:
+            g_small = g
+
+        # ---- line-art / anime safeguard (edge density) ----
+        edges = cv2.Canny(g_small, 80, 160)
+        edge_density = edges.mean() / 255.0  # 0..1
+        if edge_density > 0.20:              # 0.15–0.25 typical
+            return False
+
+        # ---- blockiness + sharpness heuristic ----
+        # Use preview for blockiness (fast, robust), full-res LapVar for sharpness.
+        bx = np.abs(np.diff(g_small, axis=1)[:, ::8]).mean()
+        by = np.abs(np.diff(g_small, axis=0)[::8, :]).mean()
+        blockiness = bx + by
+
+        lap_var = cv2.Laplacian(g, cv2.CV_32F).var()  # full-res for fidelity
+
+        # Thresholds are conservative defaults; expose as init params if you like.
+        BLOCKY_T = self.blockiness_thresh
+        LVAR_T   = self.lap_var_thresh
+
+        return (blockiness > BLOCKY_T) and (lap_var < LVAR_T)
+
 
     def _should_preclean(self, img_bgr, auto_mode: Literal["auto","on","off"]):
         if auto_mode == "on":
+            # log.debug("[quality] pre-clean: forced ON")
             return True
-        elif auto_mode == "off":
+        if auto_mode == "off":
+            # log.debug("[quality] pre-clean: forced OFF")
             return False
-        else:  # auto
-            return self._looks_blocky_or_noisy(img_bgr)
+
+        # auto
+        trigger = self._looks_blocky_or_noisy(img_bgr)
+        # log.debug("[quality] pre-clean (auto): %s", "ON (noisy/blocky detected)" if trigger else "OFF")
+        return trigger
