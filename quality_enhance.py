@@ -93,3 +93,18 @@ class QualityEnhancer:
             resid_up = cv2.resize(resid_lr, (out.shape[1], out.shape[0]), interpolation=cv2.INTER_CUBIC)
             out = np.clip(out + alpha * resid_up, 0, 255)
         return out.astype(np.uint8)
+    
+    def _looks_blocky_or_noisy(self, img_bgr):
+        g = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
+        lap_var = cv2.Laplacian(g, cv2.CV_32F).var()
+        bx = np.abs(np.diff(g, axis=1)[:, ::8]).mean()
+        by = np.abs(np.diff(g, axis=0)[::8, :]).mean()
+        return (bx + by > 6.0 and lap_var < 100.0)
+
+    def _should_preclean(self, img_bgr, auto_mode: Literal["auto","on","off"]):
+        if auto_mode == "on":
+            return True
+        elif auto_mode == "off":
+            return False
+        else:  # auto
+            return self._looks_blocky_or_noisy(img_bgr)
