@@ -9,6 +9,13 @@ package which provides a simple Python interface.
 from pathlib import Path
 from typing import Optional, Tuple
 
+from .constants import (
+    SUPPORTED_SCALES,
+    WAIFU2X_NOISE_LEVELS,
+    ERROR_WAIFU2X_DEPS,
+    ERROR_GPU_OOM
+)
+
 # Try to import Waifu2x dependencies
 try:
     import numpy as np
@@ -60,19 +67,15 @@ class Waifu2xUpscaler:
             ValueError: If scale is invalid
         """
         if not WAIFU2X_AVAILABLE:
-            raise ImportError(
-                f"Waifu2x dependencies not available!\n"
-                f"Error: {WAIFU2X_ERROR}\n\n"
-                f"Install with: pip install waifu2x-python"
-            )
+            raise ImportError(ERROR_WAIFU2X_DEPS.format(error=WAIFU2X_ERROR))
         
         # Validate scale parameter (waifu2x-python supports 2x and 4x)
-        if scale not in (2, 4):
-            raise ValueError(f"Scale must be 2 or 4, got {scale}")
+        if scale not in SUPPORTED_SCALES:
+            raise ValueError(f"Scale must be {' or '.join(map(str, SUPPORTED_SCALES))}, got {scale}")
         
         # Validate noise parameter
-        if noise not in (0, 1, 2, 3):
-            raise ValueError(f"Noise must be 0-3, got {noise}")
+        if noise not in WAIFU2X_NOISE_LEVELS:
+            raise ValueError(f"Noise must be {'-'.join(map(str, WAIFU2X_NOISE_LEVELS))}, got {noise}")
         
         self.scale = scale
         self.noise = noise
@@ -127,13 +130,11 @@ class Waifu2xUpscaler:
             error_msg = str(e)
             if "out of memory" in error_msg.lower() or "cuda" in error_msg.lower():
                 raise RuntimeError(
-                    f"GPU out of memory!\n\n"
-                    f"Input size: {img.size[0]}×{img.size[1]}\n"
-                    f"Try:\n"
-                    f"  • Using CPU mode (--gpu-id -1)\n"
-                    f"  • Using a smaller scale factor\n"
-                    f"  • Resizing the input image first\n\n"
-                    f"Original error: {error_msg}"
+                    ERROR_GPU_OOM.format(
+                        width=img.size[0],
+                        height=img.size[1],
+                        error=error_msg
+                    )
                 )
             else:
                 # Re-raise other errors

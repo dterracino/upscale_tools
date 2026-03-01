@@ -15,6 +15,7 @@ This codebase implements AI-powered image upscaling using Real-ESRGAN. Overall, 
 ## 1. Architecture & Design Patterns ✅
 
 ### Strengths
+
 - **Excellent separation of concerns**: Thin CLI layer that delegates to core modules
 - **Clear module boundaries**: `upscaler.py` (ML logic), `image_io.py` (I/O), `utils.py` (utilities), `cli.py` (interface)
 - **Good abstraction**: `ImageUpscaler` class encapsulates all ML complexity
@@ -22,6 +23,7 @@ This codebase implements AI-powered image upscaling using Real-ESRGAN. Overall, 
 - **Optional dependencies**: Graceful handling of missing ML dependencies
 
 ### Issues
+
 None major - architecture is solid.
 
 ---
@@ -31,6 +33,7 @@ None major - architecture is solid.
 ### Issues Found
 
 #### 2.1 Inconsistent Type Annotations
+
 **Severity:** Minor  
 **File:** `image_io.py`, lines 10, 66
 
@@ -42,12 +45,14 @@ def load_image(filepath: str | Path) -> Tuple[Image.Image, Optional[Image.Image]
 **Issue:** The codebase mixes `str | Path` (Python 3.10+) with `Optional[X]` (older style). This creates inconsistency.
 
 **Recommendation:** Choose one style consistently:
+
 - Option A: Use `Union[str, Path]` and `Optional[X]` for Python 3.8+ compatibility
 - Option B: Use `str | Path` and `X | None` for Python 3.10+ only
 
 ---
 
 #### 2.2 Stopwatch Import Without Package Context
+
 **Severity:** Minor  
 **File:** `cli.py`, line 16
 
@@ -58,6 +63,7 @@ from stopwatch import Stopwatch
 **Issue:** This assumes `stopwatch.py` is in the Python path or parent directory, which breaks modularity.
 
 **Recommendation:** Either:
+
 - Import as `from .stopwatch import Stopwatch` (if it's part of the package)
 - Document that `stopwatch` is an external dependency and add to requirements.txt
 - Move to a utils module
@@ -65,10 +71,12 @@ from stopwatch import Stopwatch
 ---
 
 #### 2.3 Inconsistent String Formatting
+
 **Severity:** Minor  
 **Files:** Multiple
 
 The codebase mixes f-strings and format():
+
 ```python
 # cli.py uses f-strings
 print(f"❌ Error: Input file not found: {input_path}")
@@ -82,6 +90,7 @@ output = Stopwatch.EXIT_TEMPLATE.format(name=self.name, elapsed_time=str(self))
 ---
 
 #### 2.4 Magic Numbers in Code
+
 **Severity:** Minor  
 **Files:** `utils.py` (line 59), `legacy/upscale_tools.py` (line 227)
 
@@ -90,6 +99,7 @@ intermediate_mb = input_mb * 8  # What does 8 represent?
 ```
 
 **Recommendation:** Extract to named constants:
+
 ```python
 INTERMEDIATE_FEATURE_MULTIPLIER = 8  # Estimated based on 23 RRDB blocks
 intermediate_mb = input_mb * INTERMEDIATE_FEATURE_MULTIPLIER
@@ -100,6 +110,7 @@ intermediate_mb = input_mb * INTERMEDIATE_FEATURE_MULTIPLIER
 ## 3. Bugs & Correctness Issues 🐛
 
 ### 3.1 CRITICAL: Memory Estimation Calculation Error
+
 **Severity:** High  
 **File:** `utils.py`, line 62
 
@@ -109,12 +120,14 @@ return total_mb / 1000  # Convert to GB
 ```
 
 **Issue:** Dividing by 1000 instead of 1024 provides incorrect GB conversion. This should be:
+
 - MB to GB: divide by 1000 (decimal) OR
 - MiB to GiB: divide by 1024 (binary)
 
 The calculation uses `/ 1e6` for bytes to MB (decimal), so should use 1000, BUT the input already calculates MB, so dividing by 1000 again gives GB. However, this is confusing.
 
 **Better approach:**
+
 ```python
 # Keep everything in bytes until final conversion
 input_bytes = width * height * 3 * 4
@@ -130,6 +143,7 @@ This eliminates the intermediate `/ 1e6` step and clarifies the units.
 ---
 
 ### 3.2 Inconsistent Error Messages
+
 **Severity:** Medium  
 **Files:** `legacy/upscale_tools.py` (line 155) vs `upscaler.py` (line 151)
 
@@ -148,6 +162,7 @@ This eliminates the intermediate `/ 1e6` step and clarifies the units.
 ---
 
 ### 3.3 Missing Input Validation
+
 **Severity:** Medium  
 **Files:** `upscaler.py` (line 33), `utils.py` (line 65)
 
@@ -159,6 +174,7 @@ def __init__(self, scale: int = 4, ...):
 **Issue:** The `scale` parameter is not validated. Users could pass `scale=100` or `scale=-1`, causing unexpected behavior.
 
 **Recommendation:**
+
 ```python
 def __init__(self, scale: int = 4, ...):
     if scale not in (2, 4):
@@ -169,6 +185,7 @@ def __init__(self, scale: int = 4, ...):
 ---
 
 ### 3.4 Potential Division by Zero
+
 **Severity:** Low  
 **File:** `stopwatch.py`, line 63
 
@@ -185,6 +202,7 @@ if not parts: return "0s"
 ## 4. Error Handling & User Experience 🔧
 
 ### Strengths
+
 - Excellent error messages with actionable advice
 - Helpful installation instructions in error messages
 - Good use of emoji icons for visual feedback
@@ -193,6 +211,7 @@ if not parts: return "0s"
 ### Issues
 
 #### 4.1 Incomplete Error Context
+
 **Severity:** Minor  
 **File:** `image_io.py`, line 141
 
@@ -204,6 +223,7 @@ except Exception as e:
 **Issue:** Catching bare `Exception` is too broad. Should catch specific exceptions.
 
 **Recommendation:**
+
 ```python
 except (OSError, ValueError, KeyError) as e:
     raise IOError(f"Failed to save image to {filepath}: {e}") from e
@@ -212,6 +232,7 @@ except (OSError, ValueError, KeyError) as e:
 ---
 
 #### 4.2 Silent Failure in show_laps
+
 **Severity:** Minor  
 **File:** `stopwatch.py`, line 133
 
@@ -223,6 +244,7 @@ if not self._laps:
 **Issue:** User might expect output but gets nothing. Consider logging a message.
 
 **Recommendation:**
+
 ```python
 if not self._laps:
     if title:
@@ -236,6 +258,7 @@ if not self._laps:
 ## 5. Test Coverage & Quality ✅
 
 ### Strengths
+
 - Comprehensive unit tests for `utils.py`, `stopwatch.py`
 - Good use of mocks to avoid ML dependency requirements
 - Tests run quickly without requiring GPU
@@ -244,10 +267,12 @@ if not self._laps:
 ### Issues
 
 #### 5.1 Missing Tests
+
 **Severity:** Medium  
 **Files:** `upscaler.py`, `image_io.py`
 
 **Missing test coverage:**
+
 - `ImageUpscaler.load_model()` edge cases (invalid model names, network errors)
 - `ImageUpscaler.upscale()` with various image modes
 - `save_image()` format conversion edge cases
@@ -258,6 +283,7 @@ if not self._laps:
 ---
 
 #### 5.2 Test Import Error
+
 **Severity:** Low  
 **File:** Test discovery shows `test_image_io` import error
 
@@ -274,6 +300,7 @@ test_image_io (unittest.loader._FailedTest.test_image_io) ... ERROR
 ## 6. Documentation Quality 📚
 
 ### Strengths
+
 - Excellent docstrings with Args, Returns, Raises sections
 - Comprehensive comments explaining "why" not "what"
 - Good module-level documentation
@@ -282,15 +309,18 @@ test_image_io (unittest.loader._FailedTest.test_image_io) ... ERROR
 ### Issues
 
 #### 6.1 Missing Documentation
+
 **Severity:** Minor  
 
 **Missing:**
+
 - No README.md in the repository root
 - No CONTRIBUTING.md for contributors
 - No examples directory
 - No changelog/version history
 
 **Recommendation:** Add:
+
 - README.md with installation, usage, examples
 - CHANGELOG.md for version tracking
 - examples/ directory with sample scripts
@@ -298,6 +328,7 @@ test_image_io (unittest.loader._FailedTest.test_image_io) ... ERROR
 ---
 
 #### 6.2 Incomplete Docstring
+
 **Severity:** Minor  
 **File:** `stopwatch.py`, line 66
 
@@ -315,6 +346,7 @@ def __init__(self, name=None, show_entry=None, show_exit=None):
 **Issue:** Uses old-style docstring format `(str, optional)` instead of type hints in signature.
 
 **Recommendation:** Since the code uses type hints, docstrings don't need to repeat types:
+
 ```python
 def __init__(self, name: Optional[str] = None, ...):
     """
@@ -333,6 +365,7 @@ def __init__(self, name: Optional[str] = None, ...):
 ### Issues
 
 #### 7.1 Arbitrary File Path Handling
+
 **Severity:** Low  
 **File:** `cli.py`, line 85-95
 
@@ -346,6 +379,7 @@ output_path = Path(args.output)
 **Issue:** No validation of file paths. Could potentially write to system directories if user has permissions.
 
 **Recommendation:** Add path validation:
+
 ```python
 def validate_path(path: Path, must_exist: bool = True) -> Path:
     """Validate file path is safe and accessible."""
@@ -364,6 +398,7 @@ def validate_path(path: Path, must_exist: bool = True) -> Path:
 ---
 
 #### 7.2 Unsafe Import Error Exposure
+
 **Severity:** Low  
 **Files:** `upscaler.py` (line 18), `utils.py` (line 27)
 
@@ -384,6 +419,7 @@ except ImportError as e:
 ### Issues
 
 #### 8.1 Unnecessary Image Copy
+
 **Severity:** Minor  
 **File:** `image_io.py`, line 102
 
@@ -395,6 +431,7 @@ img.putalpha(alpha)
 **Issue:** Always copies the image even when alpha is not being added.
 
 **Recommendation:**
+
 ```python
 if alpha is not None:
     if alpha.size != img.size:
@@ -408,6 +445,7 @@ Wait, the code already checks `if alpha is not None` before copying. This is act
 ---
 
 #### 8.2 Multiple Time.perf_counter() Calls
+
 **Severity:** Negligible  
 **File:** `stopwatch.py`, line 169
 
@@ -429,12 +467,14 @@ def total_seconds(self):
 ### Opportunities
 
 #### 9.1 Legacy Code Should Be Removed
+
 **Severity:** Medium  
 **File:** `legacy/upscale_tools.py`
 
 **Issue:** The entire legacy module duplicates code from the main modules. This creates maintenance burden.
 
-**Recommendation:** 
+**Recommendation:**
+
 - If legacy code is no longer used, **delete it**
 - If needed for compatibility, add a deprecation notice and migration guide
 - Otherwise, consolidate shared code
@@ -442,12 +482,14 @@ def total_seconds(self):
 ---
 
 #### 9.2 Duplicate Error Message Construction
+
 **Severity:** Minor  
 **Files:** `utils.py` (line 21-28) and legacy version
 
 The dependency error message is duplicated.
 
 **Recommendation:** Extract to a constant:
+
 ```python
 # constants.py
 DEPENDENCY_ERROR_TEMPLATE = """
@@ -466,12 +508,14 @@ Error details: {error}
 ---
 
 #### 9.3 Stopwatch Could Be Standalone Package
+
 **Severity:** Low  
 **File:** `stopwatch.py`
 
 **Issue:** The `Stopwatch` class is generic and useful beyond this project.
 
 **Recommendation:** Consider:
+
 - Publishing as a separate PyPI package
 - Or clearly documenting it's vendored from another source
 - Or adding attribution if it's adapted from elsewhere
@@ -479,6 +523,7 @@ Error details: {error}
 ---
 
 #### 9.4 Model Configuration Could Use Dataclass
+
 **Severity:** Minor  
 **File:** `upscaler.py`, lines 79-99
 
@@ -491,6 +536,7 @@ elif '2plus' in self.model_name:
 ```
 
 **Recommendation:** Use dataclass for model configs:
+
 ```python
 from dataclasses import dataclass
 
@@ -517,12 +563,14 @@ MODELS = {
 ## 10. Code Smells 👃
 
 ### 10.1 Long Method
+
 **Severity:** Minor  
 **File:** `cli.py`, `main()` function (71-187)
 
 The `main()` function is 116 lines long, handling multiple concerns.
 
 **Recommendation:** Extract smaller functions:
+
 ```python
 def main():
     args = parse_args()
@@ -539,6 +587,7 @@ def main():
 ---
 
 ### 10.2 Feature Envy
+
 **Severity:** Minor  
 **File:** `utils.py`, lines 65-95
 
@@ -572,37 +621,37 @@ The `upscale_image()` function is just a thin wrapper around `ImageUpscaler`.
 
 ### 🟡 Medium Priority (Should Fix)
 
-5. **Improve type hint consistency**
+1. **Improve type hint consistency**
    - Choose Python 3.10+ or 3.8+ style
    - Apply consistently across codebase
 
-6. **Fix stopwatch import** in `cli.py`
+2. **Fix stopwatch import** in `cli.py`
    - Use relative import or add to requirements
 
-7. **Add path validation** in CLI
+3. **Add path validation** in CLI
    - Validate file paths are safe
    - Check write permissions before processing
 
-8. **Extract magic numbers to constants**
+4. **Extract magic numbers to constants**
    - Add named constants for memory estimation factors
    - Document the reasoning
 
 ### 🟢 Low Priority (Nice to Have)
 
-9. **Add README and documentation**
+1. **Add README and documentation**
    - Installation instructions
    - Usage examples
    - API documentation
 
-10. **Refactor long main() function**
+2. **Refactor long main() function**
     - Extract smaller, testable functions
     - Improve readability
 
-11. **Consider model configuration refactoring**
+3. **Consider model configuration refactoring**
     - Use dataclass for model configs
     - Make it easier to add new models
 
-12. **Review legacy code**
+4. **Review legacy code**
     - Remove if unused
     - Add deprecation notices if needed
 
@@ -655,6 +704,7 @@ The code demonstrates solid Python practices and would benefit from addressing t
 ## Appendix A: Detailed Issue Tracker
 
 ### Issue #1: Memory Estimation Bug
+
 - **File:** `utils.py:62`
 - **Type:** Bug
 - **Priority:** High
@@ -663,6 +713,7 @@ The code demonstrates solid Python practices and would benefit from addressing t
 - **Estimated Effort:** 15 minutes
 
 ### Issue #2: Missing Input Validation
+
 - **File:** `upscaler.py:33`, `utils.py:65`
 - **Type:** Bug
 - **Priority:** High
@@ -671,6 +722,7 @@ The code demonstrates solid Python practices and would benefit from addressing t
 - **Estimated Effort:** 10 minutes
 
 ### Issue #3: Inconsistent Type Hints
+
 - **Files:** Multiple
 - **Type:** Style
 - **Priority:** Medium
@@ -679,6 +731,7 @@ The code demonstrates solid Python practices and would benefit from addressing t
 - **Estimated Effort:** 30 minutes
 
 ### Issue #4: Legacy Code Duplication
+
 - **File:** `legacy/upscale_tools.py`
 - **Type:** Maintainability
 - **Priority:** Medium
@@ -687,6 +740,7 @@ The code demonstrates solid Python practices and would benefit from addressing t
 - **Estimated Effort:** 1 hour
 
 ### Issue #5: Missing Tests
+
 - **Files:** `upscaler.py`, `image_io.py`
 - **Type:** Testing
 - **Priority:** High
@@ -695,6 +749,7 @@ The code demonstrates solid Python practices and would benefit from addressing t
 - **Estimated Effort:** 3-4 hours
 
 ### Issue #6: Missing Documentation
+
 - **Files:** Repository root
 - **Type:** Documentation
 - **Priority:** Medium
@@ -703,6 +758,7 @@ The code demonstrates solid Python practices and would benefit from addressing t
 - **Estimated Effort:** 2 hours
 
 ### Issue #7: Stopwatch Import Issue
+
 - **File:** `cli.py:16`
 - **Type:** Bug/Style
 - **Priority:** Medium
@@ -711,6 +767,7 @@ The code demonstrates solid Python practices and would benefit from addressing t
 - **Estimated Effort:** 5 minutes
 
 ### Issue #8: Long main() Function
+
 - **File:** `cli.py:71-187`
 - **Type:** Code Smell
 - **Priority:** Low

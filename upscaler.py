@@ -5,6 +5,15 @@ Core ImageUpscaler class for AI-powered upscaling.
 from pathlib import Path
 from typing import Optional, Tuple
 
+from .constants import (
+    SUPPORTED_SCALES,
+    REALESRGAN_MODELS,
+    REALESRGAN_TILE_SIZE,
+    REALESRGAN_TILE_PAD,
+    REALESRGAN_PRE_PAD,
+    ERROR_REALESRGAN_DEPS
+)
+
 # Try to import AI upscaling dependencies
 try:
     import numpy as np
@@ -43,16 +52,11 @@ class ImageUpscaler:
             gpu_id: GPU device ID (None = auto-detect, -1 = force CPU)
         """
         if not DEPENDENCIES_AVAILABLE:
-            raise ImportError(
-                f"Required dependencies not available!\n"
-                f"Error: {MISSING_PACKAGE}\n\n"
-                f"Install with: pip install torch torchvision realesrgan basicsr\n"
-                f"For GPU support, see: https://pytorch.org/get-started/locally/"
-            )
+            raise ImportError(ERROR_REALESRGAN_DEPS.format(error=MISSING_PACKAGE))
         
         # Validate scale parameter
-        if scale not in (2, 4):
-            raise ValueError(f"Scale must be 2 or 4, got {scale}")
+        if scale not in SUPPORTED_SCALES:
+            raise ValueError(f"Scale must be {' or '.join(map(str, SUPPORTED_SCALES))}, got {scale}")
         
         self.scale = scale
         self.model_name = model_name
@@ -79,40 +83,34 @@ class ImageUpscaler:
             model_path: Optional custom path to model weights. If None, uses default
                        cached location (~/.cache/realesrgan or similar)
         """
-        # Model architecture configuration
-        if '4plus' in self.model_name:
-            # RealESRGAN_x4plus uses a 23-block RRDB network
-            model = RRDBNet(num_in_ch=3, num_out_ch=3, num_feat=64, num_block=23, num_grow_ch=32, scale=4)
-            netscale = 4
-        elif '2plus' in self.model_name:
-            # RealESRGAN_x2plus uses similar architecture but 2x scale
-            model = RRDBNet(num_in_ch=3, num_out_ch=3, num_feat=64, num_block=23, num_grow_ch=32, scale=2)
-            netscale = 2
-        else:
-            raise ValueError(f"Unknown model: {self.model_name}")
+        # Get model configuration
+        if self.model_name not in REALESRGAN_MODELS:
+            raise ValueError(
+                f"Unknown model: {self.model_name}. "
+                f"Choose from: {list(REALESRGAN_MODELS.keys())}"
+            )
         
-        # Model URLs (these are the official Real-ESRGAN weights)
-        model_urls = {
-            'RealESRGAN_x4plus': 'https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth',
-            'RealESRNet_x4plus': 'https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.1/RealESRNet_x4plus.pth',
-            'RealESRGAN_x2plus': 'https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.1/RealESRGAN_x2plus.pth',
-        }
+        config = REALESRGAN_MODELS[self.model_name]
         
-        # Get the model URL
-        if self.model_name not in model_urls:
-            raise ValueError(f"Unknown model: {self.model_name}. Choose from: {list(model_urls.keys())}")
-        
-        model_url = model_urls[self.model_name]
+        # Build the RRDB network with configuration from constants
+        model = RRDBNet(
+            num_in_ch=config.num_in_ch,
+            num_out_ch=config.num_out_ch,
+            num_feat=config.num_feat,
+            num_block=config.num_block,
+            num_grow_ch=config.num_grow_ch,
+            scale=config.scale
+        )
         
         # Initialize the Real-ESRGAN upsampler
         # This handles model downloading, caching, and GPU/CPU setup
         self.upsampler = RealESRGANer(
-            scale=netscale,
-            model_path=str(model_path) if model_path else model_url,
+            scale=config.scale,
+            model_path=str(model_path) if model_path else config.url,
             model=model,
-            tile=0,  # 0 = process whole image at once (uses more VRAM but faster)
-            tile_pad=10,
-            pre_pad=0,
+            tile=REALESRGAN_TILE_SIZE,
+            tile_pad=REALESRGAN_TILE_PAD,
+            pre_pad=REALESRGAN_PRE_PAD,
             half=False,  # Use FP32 (more accurate, slightly slower)
             device=self.device
         )

@@ -6,6 +6,12 @@ from typing import Tuple, Optional
 from PIL import Image
 
 from .upscaler import ImageUpscaler, DEPENDENCIES_AVAILABLE, MISSING_PACKAGE
+from .constants import (
+    ERROR_REALESRGAN_DEPS,
+    MEMORY_INTERMEDIATE_MULTIPLIER,
+    BYTES_PER_PIXEL_RGB_FP32,
+    BYTES_PER_GIB
+)
 
 
 def check_dependencies() -> Tuple[bool, str]:
@@ -18,15 +24,7 @@ def check_dependencies() -> Tuple[bool, str]:
     if DEPENDENCIES_AVAILABLE:
         return True, ""
     
-    error_msg = (
-        "❌ AI upscaling dependencies not installed!\n\n"
-        "Required packages: torch, torchvision, realesrgan, basicsr\n\n"
-        "Installation options:\n"
-        "  • CPU (works everywhere, slow): pip install torch torchvision realesrgan basicsr\n"
-        "  • GPU (fast, needs NVIDIA): see https://pytorch.org/get-started/locally/\n\n"
-        f"Error details: {MISSING_PACKAGE}"
-    )
-    return False, error_msg
+    return False, ERROR_REALESRGAN_DEPS.format(error=MISSING_PACKAGE)
 
 
 def estimate_memory_usage(width: int, height: int, scale: int) -> float:
@@ -48,18 +46,18 @@ def estimate_memory_usage(width: int, height: int, scale: int) -> float:
     Returns:
         Estimated memory in GB (GiB - binary gigabytes)
     """
-    # Input image: width * height * 3 (RGB) * 4 bytes (float32)
-    input_bytes = width * height * 3 * 4
+    # Input image: width * height * BYTES_PER_PIXEL_RGB_FP32
+    input_bytes = width * height * BYTES_PER_PIXEL_RGB_FP32
     
-    # Output image: (width*scale) * (height*scale) * 3 * 4
-    output_bytes = (width * scale) * (height * scale) * 3 * 4
+    # Output image: (width*scale) * (height*scale) * BYTES_PER_PIXEL_RGB_FP32
+    output_bytes = (width * scale) * (height * scale) * BYTES_PER_PIXEL_RGB_FP32
     
-    # Neural network intermediate features: ~5-10x input size (rough estimate)
+    # Neural network intermediate features
     # Real-ESRGAN has 23 RRDB blocks, each creating feature maps
-    intermediate_bytes = input_bytes * 8
+    intermediate_bytes = input_bytes * MEMORY_INTERMEDIATE_MULTIPLIER
     
     total_bytes = input_bytes + output_bytes + intermediate_bytes
-    return total_bytes / (1024 ** 3)  # Convert bytes to GiB (binary gigabytes)
+    return total_bytes / BYTES_PER_GIB  # Convert bytes to GiB (binary gigabytes)
 
 
 def upscale_image(img: Image.Image, scale: int = 4, 

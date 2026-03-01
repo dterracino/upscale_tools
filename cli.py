@@ -8,12 +8,21 @@ the core functions. All actual logic lives in other modules.
 import argparse
 import sys
 from pathlib import Path
+from typing import Tuple
+
+from PIL import Image
 
 from .upscaler import ImageUpscaler
 from .waifu2x_upscaler import Waifu2xUpscaler, WAIFU2X_AVAILABLE
 from .image_io import load_image, save_image, get_image_info
 from .utils import check_dependencies, estimate_memory_usage
 from .stopwatch import Stopwatch
+from .constants import (
+    WAIFU2X_NOISE_LABELS,
+    ERROR_WAIFU2X_DEPS,
+    SUPPORTED_SCALES,
+    DEFAULT_JPEG_QUALITY
+)
 
 def format_file_size(bytes_size: int) -> str:
     """Format file size in human-readable format."""
@@ -102,74 +111,137 @@ Examples:
     
     parser.add_argument('--jpeg-quality',
                        type=int,
-                       default=95,
+                       default=DEFAULT_JPEG_QUALITY,
                        metavar='Q',
-                       help='JPEG quality 0-100 (default: 95)')
+                       help=f'JPEG quality 0-100 (default: {DEFAULT_JPEG_QUALITY})')
     
     return parser.parse_args()
 
 
-def main():
-    """CLI entry point for upscale_tools."""
-    args = parse_args()
+# =============================================================================#
+# Helper Functions (Separation of Concerns)
+# =============================================================================#
+
+def validate_dependencies(upscaler: str) -> None:
+    """
+    Validate that dependencies for the selected upscaler are available.
     
-    # Validate upscaler choice and dependencies
-    if args.upscaler == 'realesrgan':
+    Args:
+        upscaler: Which upscaler is being used ('realesrgan' or 'waifu2x')
+        
+    Raises:
+        SystemExit: If dependencies are missing
+    """
+    if upscaler == 'realesrgan':
         deps_ok, error_msg = check_dependencies()
         if not deps_ok:
             print(error_msg, file=sys.stderr)
             sys.exit(1)
-    elif args.upscaler == 'waifu2x':
+    elif upscaler == 'waifu2x':
         if not WAIFU2X_AVAILABLE:
-            print(
-                "❌ Waifu2x dependencies not installed!\n\n"
-                "Install with: pip install waifu2x-python\n",
-                file=sys.stderr
-            )
+            from .waifu2x_upscaler import WAIFU2X_ERROR
+            print(ERROR_WAIFU2X_DEPS.format(error=WAIFU2X_ERROR), file=sys.stderr)
             sys.exit(1)
+
+
+def validate_scale(upscaler: str, scale_factor: int) -> None:
+    """
+    Validate that the scale factor is supported by the upscaler.
     
-    # Parse scale
-    scale_factor = int(args.scale.replace('x', ''))
-    
-    # Validate scale for selected upscaler
-    if args.upscaler == 'realesrgan' and scale_factor not in (2, 4):
-        print(f"❌ Error: Real-ESRGAN only supports 2x and 4x scaling, got {scale_factor}x", file=sys.stderr)
+    Args:
+        upscaler: Which upscaler is being used
+        scale_factor: The scaling factor (e.g., 2, 4)
+        
+    Raises:
+        SystemExit: If scale is not supported
+    """
+    if scale_factor not in SUPPORTED_SCALES:
+        engine_name = "Real-ESRGAN" if upscaler == 'realesrgan' else "Waifu2x"
+        supported = ' and '.join(f"{s}x" for s in SUPPORTED_SCALES)
+        print(
+            f"❌ Error: {engine_name} only supports {supported} scaling, "
+            f"got {scale_factor}x",
+            file=sys.stderr
+        )
         sys.exit(1)
-    if args.upscaler == 'waifu2x' and scale_factor not in (2, 4):
-        print(f"❌ Error: Waifu2x only supports 2x and 4x scaling, got {scale_factor}x", file=sys.stderr)
-        sys.exit(1)
+
+
+def validate_input_file(input_path: Path) -> int:
+    """
+    Validate that the input file exists and get its size.
     
-    # Validate input file
-    input_path = Path(args.input)
+    Args:
+        input_path: Path to the input file
+        
+    Returns:
+        File size in bytes
+        
+    Raises:
+        SystemExit: If file doesn't exist
+    """
     if not input_path.exists():
         print(f"❌ Error: Input file not found: {input_path}", file=sys.stderr)
         sys.exit(1)
     
-    # Get input file size
-    input_file_size = input_path.stat().st_size
+    return input_path.stat().st_size
 
-    # Determine output path
-    if args.output:
-        output_path = Path(args.output)
+
+def determine_output_path(input_path: Path, output_arg: str | None) -> Path:
+    """
+    Determine the output file path.
+    
+    Args:
+        input_path: Input file path
+        output_arg: User-specified output path (or None for default)
+        
+    Returns:
+        Output file path
+    """
+    if output_arg:
+        return Path(output_arg)
     else:
         # Default: add "_upscaled" suffix
-        output_path = input_path.parent / f"{input_path.stem}_upscaled{input_path.suffix}"
+        return input_path.parent / f"{input_path.stem}_upscaled{input_path.suffix}"
+
+
+def print_header(upscaler: str, args) -> None:
+    """
+    Print processing header with configuration details.
     
-    # Print header
-    engine_name = "Real-ESRGAN" if args.upscaler == 'realesrgan' else "Waifu2x"
-    print(f"🤖 AI Image Upscaling ({engine_name})")
+    Args:
+        upscaler: Which upscaler is being used
+        args: Parsed command-line arguments
+    """
+    engine_name = "Real-ESRGAN" if upscaler == 'realesrgan' else "Waifu2x"
+    input_path = Path(args.input)
+    output_path = determine_output_path(input_path, args.output)
+    
+    print(f"AI Image Upscaling ({engine_name})")
     print(f"   Input: {input_path}")
     print(f"   Output: {output_path}")
     print(f"   Scale: {args.scale}")
-    if args.upscaler == 'realesrgan':
+    
+    if upscaler == 'realesrgan':
         print(f"   Model: {args.model}")
     else:
-        noise_labels = {0: "none", 1: "low", 2: "medium", 3: "high"}
-        print(f"   Noise reduction: {noise_labels[args.noise]}")
+        print(f"   Noise reduction: {WAIFU2X_NOISE_LABELS[args.noise]}")
         if args.tta:
             print(f"   TTA mode: enabled (slower, higher quality)")
+
+
+def load_and_validate_image(input_path: Path) -> Tuple[Image.Image, Image.Image | None, str]:
+    """
+    Load and validate the input image.
     
-    # Load image using our image_io module
+    Args:
+        input_path: Path to the input image
+        
+    Returns:
+        Tuple of (image, alpha_channel, original_format)
+        
+    Raises:
+        SystemExit: If image cannot be loaded
+    """
     print(f"\n📂 Loading image...")
     try:
         img, alpha_channel, original_format = load_image(input_path)
@@ -180,86 +252,83 @@ def main():
         original_width, original_height = img.size
         print(f"   ✓ Loaded: {original_width}×{original_height} pixels")
         
+        return img, alpha_channel, original_format
+        
     except (FileNotFoundError, IOError) as e:
         print(f"❌ Error: {e}", file=sys.stderr)
         sys.exit(1)
+
+
+def create_upscaler(upscaler_type: str, scale_factor: int, args):
+    """
+    Create and initialize the upscaler.
     
-    # Estimate memory usage
-    estimated_gb = estimate_memory_usage(original_width, original_height, scale_factor)
-    new_width = original_width * scale_factor
-    new_height = original_height * scale_factor
+    Args:
+        upscaler_type: Which upscaler to use ('realesrgan' or 'waifu2x')
+        scale_factor: Scaling factor
+        args: Parsed command-line arguments
+        
+    Returns:
+        Tuple of (upscaler_instance, model_description)
+    """
+    if upscaler_type == 'realesrgan':
+        upscaler = ImageUpscaler(
+            scale=scale_factor,
+            model_name=args.model,
+            gpu_id=args.gpu_id
+        )
+        model_desc = args.model
+    else:  # waifu2x
+        upscaler = Waifu2xUpscaler(
+            scale=scale_factor,
+            noise=args.noise,
+            gpu_id=args.gpu_id if args.gpu_id is not None else 0,
+            tta_mode=args.tta
+        )
+        model_desc = "Waifu2x"
     
-    print(f"\n🔬 Processing:")
-    print(f"   Upscaling: {original_width}×{original_height} → {new_width}×{new_height}")
-    print(f"   Estimated memory: ~{estimated_gb:.1f}GB")
+    return upscaler, model_desc
+
+
+def perform_upscaling(
+    upscaler,
+    model_desc: str,
+    img: Image.Image,
+    alpha_channel: Image.Image | None,
+    sw: Stopwatch
+) -> Tuple[Image.Image, Image.Image | None]:
+    """
+    Perform the upscaling operation.
     
-    # Initialize upscaler based on selection
+    Args:
+        upscaler: The upscaler instance
+        model_desc: Model description for display
+        img: Input image
+        alpha_channel: Optional alpha channel
+        sw: Stopwatch for timing
+        
+    Returns:
+        Tuple of (upscaled_image, upscaled_alpha)
+        
+    Raises:
+        SystemExit: If upscaling fails
+    """
     try:
-        with Stopwatch() as sw:
-            if args.upscaler == 'realesrgan':
-                upscaler = ImageUpscaler(
-                    scale=scale_factor,
-                    model_name=args.model,
-                    gpu_id=args.gpu_id
-                )
-                model_desc = args.model
-            else:  # waifu2x
-                upscaler = Waifu2xUpscaler(
-                    scale=scale_factor,
-                    noise=args.noise,
-                    gpu_id=args.gpu_id if args.gpu_id is not None else 0,
-                    tta_mode=args.tta
-                )
-                model_desc = "Waifu2x-ncnn-vulkan"
-            
-            device_info = upscaler.get_device_info()
-            print(f"   Device: {device_info}")
-            
-            print(f"\n⏳ Loading AI model ({model_desc})...")
-            upscaler.load_model()
-            print(f"   ✓ Model loaded")
-            sw.lap("Model load")
-            
-            print(f"\n🤖 Running neural network upscaling...")
-            upscaled_img, upscaled_alpha = upscaler.upscale(img, alpha_channel)
-
-            print(f"   ✓ Upscaling complete! ({upscaled_img.size[0]}×{upscaled_img.size[1]})")
-            sw.lap("Upscaling")
-
-            # --- Optional quality enhancement ---
-            if args.enhance:
-
-                print(f"\n✨ Applying quality enhancement (strength={args.enhance_strength})...")
-
-                from .quality_enhance import QualityEnhancer, pil_to_bgr, bgr_to_pil
-                qe = QualityEnhancer()
-                
-                # NOTE: Quality enhancement only processes RGB channels, not alpha.
-                # This is correct because:
-                # 1. Alpha represents transparency, not image quality/detail
-                # 2. Enhancement operations (unsharp, CLAHE, back-projection) are designed
-                #    for color/detail enhancement, not transparency
-                # 3. The alpha channel was already upscaled using Lanczos interpolation,
-                #    which is appropriate for transparency data
-                # 4. Processing alpha with these operations could introduce unwanted artifacts
-                #
-                # The upscaled_alpha channel will be recombined with the enhanced RGB
-                # image when saving, preserving transparency correctly.
-                
-                # Convert PIL -> BGR (numpy)
-                lr_bgr = pil_to_bgr(img)           # Original low-res RGB (no alpha)
-                hr_bgr = pil_to_bgr(upscaled_img)  # Upscaled RGB (no alpha)
-                hr_refined = qe.refine_bgr(
-                    hr_bgr, lr_bgr, scale_factor,
-                    enable_quality=True,
-                    quality_strength=args.enhance_strength,
-                    enable_backprojection=args.backproj,
-                    auto_preclean="auto"
-                )
-                # Convert back to PIL
-                upscaled_img = bgr_to_pil(hr_refined)
-                print(f"   ✓ Quality enhancement complete")
-                sw.lap("Quality enhancement")
+        device_info = upscaler.get_device_info()
+        print(f"   Device: {device_info}")
+        
+        print(f"\n⏳ Loading AI model ({model_desc})...")
+        upscaler.load_model()
+        print(f"   ✓ Model loaded")
+        sw.lap("Model load")
+        
+        print(f"\nRunning neural network upscaling...")
+        upscaled_img, upscaled_alpha = upscaler.upscale(img, alpha_channel)
+        
+        print(f"   ✓ Upscaling complete! ({upscaled_img.size[0]}×{upscaled_img.size[1]})")
+        sw.lap("Upscaling")
+        
+        return upscaled_img, upscaled_alpha
         
     except RuntimeError as e:
         print(f"\n❌ Upscaling failed: {e}", file=sys.stderr)
@@ -267,8 +336,85 @@ def main():
     except Exception as e:
         print(f"\n❌ Unexpected error: {e}", file=sys.stderr)
         sys.exit(1)
+
+
+def apply_quality_enhancement(
+    upscaled_img: Image.Image,
+    original_img: Image.Image,
+    scale_factor: int,
+    args,
+    sw: Stopwatch
+) -> Image.Image:
+    """
+    Apply optional quality enhancement post-processing.
     
-    # Save output using our image_io module
+    Args:
+        upscaled_img: Upscaled image
+        original_img: Original low-res image
+        scale_factor: Scaling factor used
+        args: Parsed command-line arguments
+        sw: Stopwatch for timing
+        
+    Returns:
+        Enhanced image (or original upscaled_img if enhancement disabled)
+    """
+    if not args.enhance:
+        return upscaled_img
+    
+    print(f"\n✨ Applying quality enhancement (strength={args.enhance_strength})...")
+    
+    from .quality_enhance import QualityEnhancer, pil_to_bgr, bgr_to_pil
+    qe = QualityEnhancer()
+    
+    # NOTE: Quality enhancement only processes RGB channels, not alpha.
+    # This is correct because:
+    # 1. Alpha represents transparency, not image quality/detail
+    # 2. Enhancement operations (unsharp, CLAHE, back-projection) are designed
+    #    for color/detail enhancement, not transparency
+    # 3. The alpha channel was already upscaled using Lanczos interpolation,
+    #    which is appropriate for transparency data
+    # 4. Processing alpha with these operations could introduce unwanted artifacts
+    
+    # Convert PIL -> BGR (numpy)
+    lr_bgr = pil_to_bgr(original_img)           # Original low-res RGB (no alpha)
+    hr_bgr = pil_to_bgr(upscaled_img)          # Upscaled RGB (no alpha)
+    
+    hr_refined = qe.refine_bgr(
+        hr_bgr, lr_bgr, scale_factor,
+        enable_quality=True,
+        quality_strength=args.enhance_strength,
+        enable_backprojection=args.backproj,
+        auto_preclean="auto"
+    )
+    
+    # Convert back to PIL
+    enhanced_img = bgr_to_pil(hr_refined)
+    print(f"   ✓ Quality enhancement complete")
+    sw.lap("Quality enhancement")
+    
+    return enhanced_img
+
+
+def save_and_report(
+    upscaled_img: Image.Image,
+    upscaled_alpha: Image.Image | None,
+    output_path: Path,
+    input_file_size: int,
+    args
+) -> None:
+    """
+    Save the upscaled image and report results.
+    
+    Args:
+        upscaled_img: The upscaled image
+        upscaled_alpha: Optional upscaled alpha channel
+        output_path: Where to save the output
+        input_file_size: Original file size for comparison
+        args: Parsed command-line arguments
+        
+    Raises:
+        SystemExit: If saving fails
+    """
     print(f"\n💾 Saving...")
     try:
         # Determine format
@@ -306,12 +452,66 @@ def main():
             print(f"   Increase: {format_file_size(size_increase)} (+{size_increase_percent:.1f}%)")
         else:
             print(f"   Decrease: {format_file_size(abs(size_increase))} ({size_increase_percent:.1f}%)")
-
+        
         print(f"\n✨ Success! Upscaled image saved to: {output_path}")
         
     except IOError as e:
         print(f"\n❌ Error: {e}", file=sys.stderr)
         sys.exit(1)
+
+
+# =============================================================================#
+# Main Entry Point
+# =============================================================================#
+
+def main():
+    """CLI entry point for upscale_tools."""
+    args = parse_args()
+    
+    # Parse scale factor
+    scale_factor = int(args.scale.replace('x', ''))
+    
+    # Validation steps (fail fast)
+    validate_dependencies(args.upscaler)
+    validate_scale(args.upscaler, scale_factor)
+    
+    input_path = Path(args.input)
+    input_file_size = validate_input_file(input_path)
+    output_path = determine_output_path(input_path, args.output)
+    
+    # Print configuration
+    print_header(args.upscaler, args)
+    
+    # Load and validate input image
+    img, alpha_channel, original_format = load_and_validate_image(input_path)
+    
+    # Estimate and display memory requirements
+    original_width, original_height = img.size
+    estimated_gb = estimate_memory_usage(original_width, original_height, scale_factor)
+    new_width = original_width * scale_factor
+    new_height = original_height * scale_factor
+    
+    print(f"\n🔬 Processing:")
+    print(f"   Upscaling: {original_width}×{original_height} → {new_width}×{new_height}")
+    print(f"   Estimated memory: ~{estimated_gb:.1f}GB")
+    
+    # Perform upscaling with timing
+    with Stopwatch() as sw:
+        # Create upscaler
+        upscaler, model_desc = create_upscaler(args.upscaler, scale_factor, args)
+        
+        # Upscale
+        upscaled_img, upscaled_alpha = perform_upscaling(
+            upscaler, model_desc, img, alpha_channel, sw
+        )
+        
+        # Optional quality enhancement
+        upscaled_img = apply_quality_enhancement(
+            upscaled_img, img, scale_factor, args, sw
+        )
+    
+    # Save and report results
+    save_and_report(upscaled_img, upscaled_alpha, output_path, input_file_size, args)
 
 
 if __name__ == '__main__':

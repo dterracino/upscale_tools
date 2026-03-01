@@ -55,6 +55,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Improved examples showing both upscaling engines
   - Better default value documentation
 
+### Refactored
+
+- **Code architecture improvements** following DRY (Don't Repeat Yourself) and SoC (Separation of Concerns) principles
+  - Created `constants.py` module to centralize all magic numbers, error messages, and configuration
+    - Consolidated duplicate error message templates (3 occurrences reduced to 1)
+    - Extracted memory estimation constants (`MEMORY_INTERMEDIATE_MULTIPLIER`, `BYTES_PER_PIXEL_RGB_FP32`, `BYTES_PER_GIB`)
+    - Unified scale validation constants (`SUPPORTED_SCALES = (2, 4)`)
+    - Centralized Waifu2x configuration (`WAIFU2X_NOISE_LEVELS`, `WAIFU2X_NOISE_LABELS`)
+  - Refactored Real-ESRGAN model configuration using `@dataclass`
+    - Replaced hardcoded model parameters with `ModelConfig` dataclass
+    - Model configurations now declarative and easily extensible
+    - All model URLs, scales, and architecture params in one place (`REALESRGAN_MODELS`)
+  - Refactored CLI `main()` function (200+ lines → 50 lines)
+    - Broke monolithic function into 9 focused helper functions:
+      - `validate_dependencies()` - Dependency validation
+      - `validate_scale()` - Scale parameter validation  
+      - `validate_input_file()` - File existence and permissions
+      - `determine_output_path()` - Output path logic
+      - `print_header()` - Configuration display
+      - `load_and_validate_image()` - Image I/O with error handling
+      - `create_upscaler()` - Upscaler instantiation
+      - `perform_upscaling()` - Core upscaling workflow
+      - `apply_quality_enhancement()` - Optional post-processing
+      - `save_and_report()` - Output and result reporting
+    - Each function has single responsibility and is independently testable
+    - Improved readability and maintainability
+  - Updated all modules to use shared constants
+    - `utils.py` now imports from `constants.py`
+    - `upscaler.py` uses `REALESRGAN_MODELS` configuration
+    - `waifu2x_upscaler.py` uses error templates and validation constants
+    - `cli.py` uses constants throughout for DRY compliance
+  - Fixed test imports to use proper package imports
+    - Changed `from stopwatch import Stopwatch` to `from upscale_tools.stopwatch import Stopwatch`
+    - Removed path manipulation workarounds
+    - Tests now work correctly with package structure
+
 ## [Previous Versions]
 
 See git history or previous documentation for changes before this changelog was created.

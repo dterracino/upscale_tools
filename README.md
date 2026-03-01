@@ -6,7 +6,7 @@ AI-powered image upscaling using Real-ESRGAN or Waifu2x.
 
 - **Two Upscaling Engines:**
   - **Real-ESRGAN**: Best for photographs and general-purpose upscaling (2x, 4x)
-  - **Waifu2x**: Originally designed for anime/illustrations, also works on photos (1x-32x)
+  - **Waifu2x**: Originally designed for anime/illustrations, also works on photos (2x, 4x)
   
 - **Optional Quality Enhancement**: Sharpen, local contrast enhancement (CLAHE), and back-projection refinement
 
@@ -66,9 +66,6 @@ python -m upscale_tools image.jpg --upscaler waifu2x --scale 2x --noise 2
 
 # High quality with TTA mode (slower but better)
 python -m upscale_tools anime.png --upscaler waifu2x --scale 4x --tta
-
-# Extreme upscaling
-python -m upscale_tools small.png --upscaler waifu2x --scale 8x
 ```
 
 ### Python Library
@@ -137,7 +134,7 @@ save_image(upscaled, 'output_waifu2x.png', alpha=upscaled_alpha)
 ### Waifu2x
 - **Best for**: Anime, illustrations, line art, pixel art
 - **Also good for**: Photographs (try both and compare!)
-- **Scales**: 1x (denoise only), 2x, 4x, 8x, 16x, 32x
+- **Scales**: 2x, 4x
 - **Speed**: Moderate (use `--tta` for best quality, 8x slower)
 - **Quality**: Very sharp, great for line art and text
 
@@ -152,7 +149,9 @@ The library follows clean separation of concerns:
 - `image_io.py` - Image loading/saving with transparency handling
 - `quality_enhance.py` - Post-processing enhancement (optional)
 - `utils.py` - Utility functions (memory estimation, dependency checks)
+- `constants.py` - Centralized configuration and constants (DRY principle)
 - `cli.py` - Thin CLI layer (argument parsing only, all logic delegated)
+- `stopwatch.py` - Performance timing utility
 - `tests/` - Comprehensive unit tests
 
 ## Testing
@@ -192,7 +191,7 @@ Test coverage includes:
 - Python 3.8+
 - PyTorch 2.0+ (CPU or GPU)
 - Real-ESRGAN 0.3.0+
-- waifu2x-ncnn-vulkan-python 1.0.0+
+- waifu2x-python 0.0.1+
 - OpenCV 4.9.0+ (for quality enhancement)
 - Pillow 9.0.0+
 - NumPy 1.21.0+
@@ -205,4 +204,4 @@ See repository for license information.
 
 - **Real-ESRGAN**: [xinntao/Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN)
 - **Waifu2x**: [nagadomi/waifu2x](https://github.com/nagadomi/waifu2x)
-- **Waifu2x-ncnn-vulkan**: [nihui/waifu2x-ncnn-vulkan](https://github.com/nihui/waifu2x-ncnn-vulkan)
+- **Waifu2x Python**: [tsurumeso/waifu2x-python](https://github.com/tsurumeso/waifu2x-python)
