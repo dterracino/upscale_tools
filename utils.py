@@ -46,20 +46,20 @@ def estimate_memory_usage(width: int, height: int, scale: int) -> float:
         scale: Upscaling factor (2 or 4)
     
     Returns:
-        Estimated memory in GB
+        Estimated memory in GB (GiB - binary gigabytes)
     """
     # Input image: width * height * 3 (RGB) * 4 bytes (float32)
-    input_mb = (width * height * 3 * 4) / 1e6
+    input_bytes = width * height * 3 * 4
     
     # Output image: (width*scale) * (height*scale) * 3 * 4
-    output_mb = (width * scale * height * scale * 3 * 4) / 1e6
+    output_bytes = (width * scale) * (height * scale) * 3 * 4
     
     # Neural network intermediate features: ~5-10x input size (rough estimate)
     # Real-ESRGAN has 23 RRDB blocks, each creating feature maps
-    intermediate_mb = input_mb * 8
+    intermediate_bytes = input_bytes * 8
     
-    total_mb = input_mb + output_mb + intermediate_mb
-    return total_mb / 1000  # Convert to GB
+    total_bytes = input_bytes + output_bytes + intermediate_bytes
+    return total_bytes / (1024 ** 3)  # Convert bytes to GiB (binary gigabytes)
 
 
 def upscale_image(img: Image.Image, scale: int = 4, 

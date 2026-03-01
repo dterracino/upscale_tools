@@ -23,6 +23,7 @@ python -m unittest upscale_tools.tests.test_utils -v
 Provides complete coverage of the `upscaler.py` module with 27 test cases:
 
 #### TestImageUpscalerInit (10 tests)
+
 - Tests initialization with default parameters
 - Tests custom scale, model_name, and gpu_id parameters
 - Tests device selection (CPU auto-detect, GPU auto-detect, specific GPU, force CPU)
@@ -30,6 +31,7 @@ Provides complete coverage of the `upscaler.py` module with 27 test cases:
 - Tests initialization with all parameters
 
 #### TestImageUpscalerLoadModel (7 tests)
+
 - Tests model loading with different model names (RealESRGAN_x4plus, x2plus, RealESRNet_x4plus)
 - Tests ValueError for unknown models
 - Tests custom model_path parameter
@@ -37,6 +39,7 @@ Provides complete coverage of the `upscaler.py` module with 27 test cases:
 - Uses mocks to avoid requiring actual model downloads
 
 #### TestImageUpscalerUpscale (6 tests)
+
 - Tests basic upscaling without alpha channel
 - Tests upscaling with alpha channel (Lanczos resizing)
 - Tests RuntimeError when model not loaded
@@ -45,20 +48,24 @@ Provides complete coverage of the `upscaler.py` module with 27 test cases:
 - Validates image format conversions (RGB to BGR and back)
 
 #### TestImageUpscalerGetDeviceInfo (3 tests)
+
 - Tests device info for CPU mode
 - Tests device info for GPU mode (with name and VRAM)
 - Tests device info with default GPU index
 
 #### TestImageUpscalerIntegration (4 tests)
+
 - Tests that ImageUpscaler can be imported
 - Tests typical workflow: init -> load_model -> upscale
 - Tests all documented model names work
 - Tests device consistency throughout the workflow
+
 ### test_image_io.py
 
 Provides complete coverage of the `image_io.py` module with 44 test cases:
 
 #### TestLoadImage (12 tests)
+
 - Tests image loading functionality
 - Validates handling of RGB, RGBA, LA, and palette images
 - Tests transparency detection and alpha channel extraction
@@ -67,6 +74,7 @@ Provides complete coverage of the `image_io.py` module with 44 test cases:
 - Verifies alpha channel values are preserved correctly
 
 #### TestSaveImage (15 tests)
+
 - Tests image saving functionality
 - Validates format-specific options (PNG, JPEG, WebP)
 - Tests alpha channel handling and restoration
@@ -77,6 +85,7 @@ Provides complete coverage of the `image_io.py` module with 44 test cases:
 - Ensures original image is not modified during save
 
 #### TestGetImageInfo (11 tests)
+
 - Tests metadata extraction without fully loading images
 - Validates detection of image dimensions, format, and mode
 - Tests transparency detection for various image types
@@ -84,6 +93,7 @@ Provides complete coverage of the `image_io.py` module with 44 test cases:
 - Verifies efficient operation without loading full image data
 
 #### TestImageIOIntegration (6 tests)
+
 - Integration tests for the image_io module
 - Validates load/save roundtrip operations
 - Tests alpha channel preservation through multiple operations
@@ -95,11 +105,13 @@ Provides complete coverage of the `image_io.py` module with 44 test cases:
 Provides complete coverage of the `utils.py` module with 21 test cases:
 
 #### TestCheckDependencies (4 tests)
+
 - Tests dependency checking functionality
 - Validates behavior when dependencies are available/missing
 - Verifies error messages contain installation instructions
 
 #### TestEstimateMemoryUsage (7 tests)
+
 - Tests memory estimation calculations
 - Validates scaling behavior with different image sizes
 - Tests with both 2x and 4x upscale factors
@@ -107,6 +119,7 @@ Provides complete coverage of the `utils.py` module with 21 test cases:
 - Tests edge cases (small/large images)
 
 #### TestUpscaleImage (8 tests)
+
 - Tests the one-shot upscale_image() convenience function
 - Validates parameter handling (scale, alpha, model_name, gpu_id)
 - Tests with and without alpha channel
@@ -114,12 +127,14 @@ Provides complete coverage of the `utils.py` module with 21 test cases:
 - Uses mocks to avoid requiring ML dependencies
 
 #### TestUtilsIntegration (2 tests)
+
 - Integration tests for the utils module
 - Validates imports and cross-function behavior
 
 ## Requirements
 
 The tests require:
+
 - Python 3.8+
 - Pillow (PIL)
 - numpy
@@ -129,6 +144,7 @@ These are minimal requirements for running the tests. The actual upscaling funct
 ## Test Strategy
 
 Tests use the following strategies:
+
 - **Unit testing**: Each function is tested in isolation
 - **Mocking**: ML dependencies are mocked to avoid requiring heavy packages
 - **Edge case testing**: Tests cover various input scenarios

@@ -117,12 +117,12 @@ class TestEstimateMemoryUsage(unittest.TestCase):
         height = 100
         scale = 4
         
-        # Calculate expected values
-        input_mb = (width * height * 3 * 4) / 1e6
-        output_mb = (width * scale * height * scale * 3 * 4) / 1e6
-        intermediate_mb = input_mb * 8
-        total_mb = input_mb + output_mb + intermediate_mb
-        expected_gb = total_mb / 1000
+        # Calculate expected values using binary units (GiB)
+        input_bytes = width * height * 3 * 4
+        output_bytes = (width * scale) * (height * scale) * 3 * 4
+        intermediate_bytes = input_bytes * 8
+        total_bytes = input_bytes + output_bytes + intermediate_bytes
+        expected_gb = total_bytes / (1024 ** 3)  # Convert to GiB
         
         actual_gb = estimate_memory_usage(width, height, scale)
         

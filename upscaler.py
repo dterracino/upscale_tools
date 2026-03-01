@@ -50,6 +50,10 @@ class ImageUpscaler:
                 f"For GPU support, see: https://pytorch.org/get-started/locally/"
             )
         
+        # Validate scale parameter
+        if scale not in (2, 4):
+            raise ValueError(f"Scale must be 2 or 4, got {scale}")
+        
         self.scale = scale
         self.model_name = model_name
         self.gpu_id = gpu_id

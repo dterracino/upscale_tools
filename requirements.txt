@@ -9,6 +9,10 @@ git+https://github.com/XPixelGroup/BasicSR.git
 realesrgan>=0.3.0
 facexlib>=0.3.0
 
+# Waifu2x (alternative upscaler)
+# Python implementation with CUDA support
+waifu2x-python>=0.0.1
+
 # Enhancement filters
 opencv-python>=4.9.0
 

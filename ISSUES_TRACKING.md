@@ -5,10 +5,12 @@ Quick reference for issues discovered in code review.
 ## 🔴 Critical & High Priority
 
 ### 1. Memory Estimation Calculation Bug
+
 - **File:** `utils.py:62` and `legacy/upscale_tools.py:230`
 - **Status:** 🔴 OPEN
 - **Impact:** Incorrect memory estimates shown to users
-- **Details:** 
+- **Details:**
+
   ```python
   # Current (confusing):
   input_mb = (width * height * 3 * 4) / 1e6
@@ -22,33 +24,38 @@ Quick reference for issues discovered in code review.
   total_bytes = input_bytes + output_bytes + intermediate_bytes
   return total_bytes / (1024 ** 3)  # Bytes to GiB
   ```
+
 - **Effort:** 15 minutes
 - **Priority:** HIGH
 
 ---
 
 ### 2. Missing Input Validation (Scale Parameter)
+
 - **File:** `upscaler.py:33`, `utils.py:65`
 - **Status:** 🔴 OPEN
 - **Impact:** Could cause crashes or unexpected behavior with invalid scales
 - **Details:** Users can pass `scale=100` or `scale=-1` with no validation
 - **Fix:**
+
   ```python
   def __init__(self, scale: int = 4, ...):
       if scale not in (2, 4):
           raise ValueError(f"Scale must be 2 or 4, got {scale}")
       self.scale = scale
   ```
+
 - **Effort:** 10 minutes
 - **Priority:** HIGH
 
 ---
 
 ### 3. Inconsistent Error Messages (CLI Flags)
+
 - **File:** `legacy/upscale_tools.py:155` vs `upscaler.py:151`
 - **Status:** 🔴 OPEN
 - **Impact:** Confusing error messages with wrong flag names
-- **Details:** 
+- **Details:**
   - Legacy says: `--upscale 2x`
   - Current CLI uses: `--scale 2x`
   - Error messages don't match actual CLI
@@ -59,6 +66,7 @@ Quick reference for issues discovered in code review.
 ---
 
 ### 4. Missing Test Coverage
+
 - **Files:** `upscaler.py`, `image_io.py`, `cli.py`
 - **Status:** 🔴 OPEN
 - **Impact:** Core modules lack tests, potential for undetected bugs
@@ -76,6 +84,7 @@ Quick reference for issues discovered in code review.
 ## 🟡 Medium Priority
 
 ### 5. Inconsistent Type Hints
+
 - **Files:** Multiple (`image_io.py`, etc.)
 - **Status:** 🟡 OPEN
 - **Impact:** Code style inconsistency
@@ -87,6 +96,7 @@ Quick reference for issues discovered in code review.
 ---
 
 ### 6. Stopwatch Import Without Package Context
+
 - **File:** `cli.py:16`
 - **Status:** 🟡 OPEN
 - **Impact:** Breaks modularity, import path assumptions
@@ -98,6 +108,7 @@ Quick reference for issues discovered in code review.
 ---
 
 ### 7. Legacy Code Duplication
+
 - **File:** `legacy/upscale_tools.py`
 - **Status:** 🟡 OPEN
 - **Impact:** Maintenance burden, code duplication
@@ -112,6 +123,7 @@ Quick reference for issues discovered in code review.
 ---
 
 ### 8. Path Validation Missing
+
 - **File:** `cli.py:85-95`
 - **Status:** 🟡 OPEN
 - **Impact:** Could write to unsafe locations
@@ -123,15 +135,18 @@ Quick reference for issues discovered in code review.
 ---
 
 ### 9. Magic Numbers Not Named
+
 - **File:** `utils.py:59`, `legacy/upscale_tools.py:227`
 - **Status:** 🟡 OPEN
 - **Impact:** Code readability
 - **Details:** `intermediate_mb = input_mb * 8` - what is 8?
 - **Fix:**
+
   ```python
   INTERMEDIATE_FEATURE_MULTIPLIER = 8  # Based on 23 RRDB blocks
   intermediate_mb = input_mb * INTERMEDIATE_FEATURE_MULTIPLIER
   ```
+
 - **Effort:** 15 minutes
 - **Priority:** MEDIUM
 
@@ -140,6 +155,7 @@ Quick reference for issues discovered in code review.
 ## 🟢 Low Priority / Enhancements
 
 ### 10. Missing Project Documentation
+
 - **Files:** Repository root
 - **Status:** 🟢 OPEN
 - **Impact:** New user onboarding, discoverability
@@ -154,6 +170,7 @@ Quick reference for issues discovered in code review.
 ---
 
 ### 11. Long main() Function
+
 - **File:** `cli.py:71-187` (116 lines)
 - **Status:** 🟢 OPEN
 - **Impact:** Code readability, testability
@@ -169,6 +186,7 @@ Quick reference for issues discovered in code review.
 ---
 
 ### 12. Model Configuration Could Use Dataclass
+
 - **File:** `upscaler.py:79-99`
 - **Status:** 🟢 OPEN
 - **Impact:** Code maintainability
@@ -180,6 +198,7 @@ Quick reference for issues discovered in code review.
 ---
 
 ### 13. Broad Exception Catching
+
 - **File:** `image_io.py:141`, `image_io.py:43`
 - **Status:** 🟢 OPEN
 - **Impact:** Could hide unexpected errors
@@ -191,6 +210,7 @@ Quick reference for issues discovered in code review.
 ---
 
 ### 14. show_laps() Silent on Empty
+
 - **File:** `stopwatch.py:133`
 - **Status:** 🟢 OPEN
 - **Impact:** User confusion
@@ -202,6 +222,7 @@ Quick reference for issues discovered in code review.
 ---
 
 ### 15. Test Import Error
+
 - **File:** `tests/test_image_io.py`
 - **Status:** 🟢 OPEN
 - **Impact:** Test doesn't run
@@ -213,6 +234,7 @@ Quick reference for issues discovered in code review.
 ---
 
 ### 16. Stopwatch as Standalone Package
+
 - **File:** `stopwatch.py`
 - **Status:** 🟢 OPEN
 - **Impact:** Code reusability
@@ -236,6 +258,7 @@ Quick reference for issues discovered in code review.
 | **Total** | **17** | **17 Open** |
 
 ## Estimated Total Effort
+
 - High Priority: ~4.5 hours
 - Medium Priority: ~3.5 hours  
 - Low Priority: ~6.5 hours
@@ -244,6 +267,7 @@ Quick reference for issues discovered in code review.
 ## Recommended Action Plan
 
 ### Week 1: Critical Fixes
+
 1. Fix memory estimation bug (15 min)
 2. Add scale validation (10 min)
 3. Fix error message inconsistencies (5 min)
@@ -252,19 +276,21 @@ Quick reference for issues discovered in code review.
 **Total: ~2.5 hours**
 
 ### Week 2: Medium Priority
-5. Fix type hint consistency (30 min)
-6. Fix stopwatch import (5 min)
-7. Add path validation (30 min)
-8. Extract magic numbers (15 min)
-9. Continue test coverage (2 hours)
+
+1. Fix type hint consistency (30 min)
+2. Fix stopwatch import (5 min)
+3. Add path validation (30 min)
+4. Extract magic numbers (15 min)
+5. Continue test coverage (2 hours)
 
 **Total: ~3.5 hours**
 
 ### Week 3: Polish & Documentation
-10. Add README and docs (2 hours)
-11. Review and clean legacy code (1 hour)
-12. Refactor long functions (1 hour)
-13. Complete remaining issues (1 hour)
+
+1. Add README and docs (2 hours)
+2. Review and clean legacy code (1 hour)
+3. Refactor long functions (1 hour)
+4. Complete remaining issues (1 hour)
 
 **Total: ~5 hours**
 

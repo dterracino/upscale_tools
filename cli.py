@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 from .upscaler import ImageUpscaler
+from .waifu2x_upscaler import Waifu2xUpscaler, WAIFU2X_AVAILABLE
 from .image_io import load_image, save_image, get_image_info
 from .utils import check_dependencies, estimate_memory_usage
 from .stopwatch import Stopwatch
@@ -26,20 +27,31 @@ def format_file_size(bytes_size: int) -> str:
 def parse_args():
     """Parse command-line arguments."""
     parser = argparse.ArgumentParser(
-        description='🤖 AI-powered image upscaling using Real-ESRGAN',
+        description='AI-powered image upscaling using Real-ESRGAN or Waifu2x',
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
+  # Real-ESRGAN (default)
   %(prog)s image.jpg --scale 4x
   %(prog)s image.png --scale 2x --output upscaled.png
   %(prog)s image.jpg --scale 4x --model RealESRNet_x4plus --gpu-id 0
-  %(prog)s image.png --scale 4x --gpu-id -1  # Use CPU
+  
+  # Waifu2x (with noise reduction)
+  %(prog)s image.jpg --upscaler waifu2x --scale 2x
+  %(prog)s anime.png --upscaler waifu2x --scale 4x --noise 2
+  %(prog)s image.png --upscaler waifu2x --scale 2x --tta --gpu-id 0
         """
     )
     
     # Required arguments
     parser.add_argument('input', 
                        help='Input image file path')
+    
+    # Upscaler selection
+    parser.add_argument('--upscaler',
+                       choices=['realesrgan', 'waifu2x'],
+                       default='realesrgan',
+                       help='Which upscaling engine to use (default: realesrgan)')
     
     # Quality enhancement options
     parser.add_argument('--enhance', action='store_true', 
@@ -54,12 +66,24 @@ Examples:
     parser.add_argument('--scale', 
                        choices=['2x', '4x'], 
                        default='4x',
-                       help='Upscaling factor (default: 4x)')
+                       help='Upscaling factor (default: 4x). Both engines support 2x and 4x')
     
+    # Real-ESRGAN specific options
     parser.add_argument('--model', 
                        choices=['RealESRGAN_x4plus', 'RealESRNet_x4plus', 'RealESRGAN_x2plus'],
                        default='RealESRGAN_x4plus',
-                       help='Which Real-ESRGAN model to use (default: RealESRGAN_x4plus)')
+                       help='[Real-ESRGAN] Which model to use (default: RealESRGAN_x4plus)')
+    
+    # Waifu2x specific options
+    parser.add_argument('--noise',
+                       type=int,
+                       choices=[0, 1, 2, 3],
+                       default=0,
+                       help='[Waifu2x] Noise reduction level: 0=none, 1=low, 2=med, 3=high (default: 0)')
+    
+    parser.add_argument('--tta',
+                       action='store_true',
+                       help='[Waifu2x] Enable Test-Time Augmentation (8x slower, higher quality)')
     
     # GPU options
     parser.add_argument('--gpu-id', 
@@ -89,14 +113,31 @@ def main():
     """CLI entry point for upscale_tools."""
     args = parse_args()
     
-    # Check dependencies first
-    deps_ok, error_msg = check_dependencies()
-    if not deps_ok:
-        print(error_msg, file=sys.stderr)
-        sys.exit(1)
+    # Validate upscaler choice and dependencies
+    if args.upscaler == 'realesrgan':
+        deps_ok, error_msg = check_dependencies()
+        if not deps_ok:
+            print(error_msg, file=sys.stderr)
+            sys.exit(1)
+    elif args.upscaler == 'waifu2x':
+        if not WAIFU2X_AVAILABLE:
+            print(
+                "❌ Waifu2x dependencies not installed!\n\n"
+                "Install with: pip install waifu2x-python\n",
+                file=sys.stderr
+            )
+            sys.exit(1)
     
     # Parse scale
     scale_factor = int(args.scale.replace('x', ''))
+    
+    # Validate scale for selected upscaler
+    if args.upscaler == 'realesrgan' and scale_factor not in (2, 4):
+        print(f"❌ Error: Real-ESRGAN only supports 2x and 4x scaling, got {scale_factor}x", file=sys.stderr)
+        sys.exit(1)
+    if args.upscaler == 'waifu2x' and scale_factor not in (2, 4):
+        print(f"❌ Error: Waifu2x only supports 2x and 4x scaling, got {scale_factor}x", file=sys.stderr)
+        sys.exit(1)
     
     # Validate input file
     input_path = Path(args.input)
@@ -115,11 +156,18 @@ def main():
         output_path = input_path.parent / f"{input_path.stem}_upscaled{input_path.suffix}"
     
     # Print header
-    print(f"🤖 AI Image Upscaling")
+    engine_name = "Real-ESRGAN" if args.upscaler == 'realesrgan' else "Waifu2x"
+    print(f"🤖 AI Image Upscaling ({engine_name})")
     print(f"   Input: {input_path}")
     print(f"   Output: {output_path}")
     print(f"   Scale: {args.scale}")
-    print(f"   Model: {args.model}")
+    if args.upscaler == 'realesrgan':
+        print(f"   Model: {args.model}")
+    else:
+        noise_labels = {0: "none", 1: "low", 2: "medium", 3: "high"}
+        print(f"   Noise reduction: {noise_labels[args.noise]}")
+        if args.tta:
+            print(f"   TTA mode: enabled (slower, higher quality)")
     
     # Load image using our image_io module
     print(f"\n📂 Loading image...")
@@ -145,19 +193,29 @@ def main():
     print(f"   Upscaling: {original_width}×{original_height} → {new_width}×{new_height}")
     print(f"   Estimated memory: ~{estimated_gb:.1f}GB")
     
-    # Initialize upscaler
+    # Initialize upscaler based on selection
     try:
         with Stopwatch() as sw:
-            upscaler = ImageUpscaler(
-                scale=scale_factor,
-                model_name=args.model,
-                gpu_id=args.gpu_id
-            )
+            if args.upscaler == 'realesrgan':
+                upscaler = ImageUpscaler(
+                    scale=scale_factor,
+                    model_name=args.model,
+                    gpu_id=args.gpu_id
+                )
+                model_desc = args.model
+            else:  # waifu2x
+                upscaler = Waifu2xUpscaler(
+                    scale=scale_factor,
+                    noise=args.noise,
+                    gpu_id=args.gpu_id if args.gpu_id is not None else 0,
+                    tta_mode=args.tta
+                )
+                model_desc = "Waifu2x-ncnn-vulkan"
             
             device_info = upscaler.get_device_info()
             print(f"   Device: {device_info}")
             
-            print(f"\n⏳ Loading AI model ({args.model})...")
+            print(f"\n⏳ Loading AI model ({model_desc})...")
             upscaler.load_model()
             print(f"   ✓ Model loaded")
             sw.lap("Model load")
