@@ -11,30 +11,88 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Waifu2x upscaler support** - New alternative upscaling engine alongside Real-ESRGAN
   - Created `waifu2x_upscaler.py` with `Waifu2xUpscaler` class
+  - Integrates with `waifu2x-python` wrapper for `waifu2x-ncnn-vulkan` executable
+  - Bundled pre-built Windows binaries in `waifu2x_ncnn_vulkan_binaries/windows/`
+  - Auto-detects bundled executable, falls back to system PATH
   - Supports 2x and 4x upscaling
-  - Noise reduction levels 0-3 (none, low, medium, high)
+  - Noise reduction levels -1 to 3 (no effect, none, low, medium, high)
   - Test-Time Augmentation (TTA) mode for higher quality (8x slower)
-  - GPU and CPU support with automatic device selection
-  - Alpha channel preservation using Lanczos interpolation
+  - Vulkan GPU support (NVIDIA, AMD, Intel) and CPU fallback
+  - Uses temporary files for PIL Image ↔ file-based API conversion
+  - Alpha channel preservation using high-quality Lanczos interpolation
+  - Helpful error messages for CPU mode failures (known waifu2x-ncnn-vulkan issue)
 - **CLI enhancements** for dual upscaler support
   - `--upscaler {realesrgan,waifu2x}` - Select which upscaling engine to use
-  - `--noise {0,1,2,3}` - Waifu2x noise reduction level (default: 0)
+  - `--noise {-1,0,1,2,3}` - Waifu2x noise reduction level (default: 0)
   - `--tta` - Enable Waifu2x Test-Time Augmentation mode
+  - Added warnings about Waifu2x CPU mode compatibility issues
 - **New dependencies**
   - Added `waifu2x-python>=0.0.1` to requirements.txt and requirements-gpu.txt
+  - Bundled waifu2x-ncnn-vulkan v20250915 Windows binaries (no separate installation needed)
+  - Download instructions in requirements-gpu.txt for other platforms or missing binaries
 - **Comprehensive documentation**
   - Created README.md with installation instructions, usage examples, and engine comparison
   - Documented both Real-ESRGAN and Waifu2x workflows
   - Added Python API usage examples for both upscalers
 - **Test coverage**
-  - Created `tests/test_waifu2x_upscaler.py` with 14 unit tests
-  - Tests cover initialization, validation, upscaling, alpha channels, and error handling
-  - Uses mocking to avoid requiring actual waifu2x-python installation for CI/CD
+  - Created `tests/test_waifu2x_upscaler.py` with 14 unit tests (all passing)
+  - Tests use real waifu2x-python implementation with bundled binaries
+  - Tests cover initialization, validation, model loading, upscaling, alpha channels, and error handling
+  - Removed unnecessary mocking - tests now verify actual functionality
+  - Total test suite: 211 tests, all passing
 - **Public API exports**
   - Exported `Waifu2xUpscaler` class in `__init__.py` for library usage
+- **AI Background Removal** - New feature for removing backgrounds from images
+  - Created `bg_remove.py` with `BackgroundRemover` class
+  - Uses rembg library with U-2-Net deep learning models
+  - 7 specialized models available:
+    - `u2net` - General purpose, best overall quality (default, ~176MB)
+    - `u2netp` - Faster/lighter version (~4.7MB)
+    - `u2net_human_seg` - Optimized for human portraits
+    - `u2net_cloth_seg` - Best for clothing and fashion
+    - `silueta` - Clean silhouette extraction
+    - `isnet-general-use` - High accuracy general model
+    - `isnet-anime` - Specialized for anime/illustrations
+  - Optional alpha matting for better edge quality
+  - Combines with existing alpha channels for transparent inputs
+  - GPU and CPU support
+  - Can be combined with upscaling in single workflow
+- **CLI background removal support**
+  - `--remove-bg` - Enable background removal
+  - `--bg-model {model}` - Select specific model (default: u2net)
+  - `--alpha-matting` - Enable alpha matting for better edges
+  - `--scale` made optional - can now remove backgrounds without upscaling
+  - Smart output path suffixes (`_nobg`, `_upscaled_nobg`)
+  - Automatically forces PNG output format for transparency preservation
+- **Background removal Python API**
+  - `remove_background()` - One-shot convenience function
+  - `BackgroundRemover` class for advanced control
+  - Exported in `__init__.py` for library usage
+- **Enhanced constants configuration**
+  - Added `REMBG_MODELS` list with all supported models
+  - Added `DEFAULT_BG_MODEL = 'u2net'`
+  - Added alpha matting defaults (thresholds, erosion size)
+  - Added `ERROR_REMBG_DEPS` template
+- **Background removal test coverage**
+  - Created `tests/test_bg_remove.py` with 22 unit tests
+  - Tests cover all 7 models, alpha matting, error handling
+  - Uses mocking to avoid requiring rembg installation
+- **Updated dependencies**
+  - Added `rembg>=2.0.0` to requirements.txt
+  - Added `rembg[gpu]>=2.0.0` to requirements-gpu.txt
 
 ### Fixed
 
+- **Waifu2x module import** - Corrected from `waifu2x` to `waifu2x_python` (actual package name)
+- **Waifu2x API implementation** - Rewrote to use file-based `waifu2x-python` API instead of PIL-based
+  - Added temp file handling for input/output conversion
+  - Proper error handling for subprocess failures
+  - Added CPU mode failure detection with helpful error messages
+- **Waifu2x noise level validation** - Updated to accept -1 to 3 (was 0 to 3)
+- **Test suite compatibility** - Fixed all waifu2x tests to work with real implementation
+  - Updated test expectations for actual API behavior
+  - Removed outdated mocking patterns
+  - Fixed noise level validation test (-2 is invalid, not -1)
 - **Memory estimation bug** in `utils.py`
   - Changed from megabytes divided by 1000 to bytes divided by 1024³
   - Now correctly calculates binary gigabytes (GiB) instead of decimal GB

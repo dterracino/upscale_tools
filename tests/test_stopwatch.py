@@ -420,7 +420,7 @@ class TestStopwatchContextManager(unittest.TestCase):
             # Should be reset to 0 at start
             self.assertLess(sw.total_seconds, 0.01)
     
-    @patch('stopwatch.Stopwatch._log')
+    @patch('upscale_tools.stopwatch.Stopwatch._log')
     def test_context_manager_with_name_logs_entry(self, mock_log):
         """Test that context manager logs entry message when name is provided."""
         with Stopwatch(name="Test Task"):
@@ -433,7 +433,7 @@ class TestStopwatchContextManager(unittest.TestCase):
         first_call = mock_log.call_args_list[0][0][0]
         self.assertIn("Test Task", first_call)
     
-    @patch('stopwatch.Stopwatch._log')
+    @patch('upscale_tools.stopwatch.Stopwatch._log')
     def test_context_manager_no_name_no_log(self, mock_log):
         """Test that context manager doesn't log when no name is provided."""
         with Stopwatch():
@@ -442,7 +442,7 @@ class TestStopwatchContextManager(unittest.TestCase):
         # Should not have called _log (no name, so show_entry and show_exit are False)
         self.assertEqual(mock_log.call_count, 0)
     
-    @patch('stopwatch.Stopwatch._log')
+    @patch('upscale_tools.stopwatch.Stopwatch._log')
     def test_context_manager_logs_exit(self, mock_log):
         """Test that context manager logs exit message."""
         with Stopwatch(name="Test Task"):
@@ -455,7 +455,7 @@ class TestStopwatchContextManager(unittest.TestCase):
         exit_call = mock_log.call_args_list[-1][0][0]
         self.assertIn("Test Task", exit_call)
     
-    @patch('stopwatch.Stopwatch._log')
+    @patch('upscale_tools.stopwatch.Stopwatch._log')
     def test_context_manager_explicit_flags(self, mock_log):
         """Test context manager with explicit show_entry and show_exit flags."""
         with Stopwatch(name="Test", show_entry=False, show_exit=True):
@@ -468,7 +468,7 @@ class TestStopwatchContextManager(unittest.TestCase):
 class TestStopwatchShowLaps(unittest.TestCase):
     """Test suite for show_laps method."""
     
-    @patch('stopwatch.Stopwatch._log')
+    @patch('upscale_tools.stopwatch.Stopwatch._log')
     def test_show_laps_no_laps(self, mock_log):
         """Test show_laps when there are no laps."""
         sw = Stopwatch()
@@ -477,7 +477,7 @@ class TestStopwatchShowLaps(unittest.TestCase):
         # Should not log anything
         mock_log.assert_not_called()
     
-    @patch('stopwatch.Stopwatch._log')
+    @patch('upscale_tools.stopwatch.Stopwatch._log')
     def test_show_laps_with_title(self, mock_log):
         """Test show_laps with default title."""
         sw = Stopwatch()
@@ -492,7 +492,7 @@ class TestStopwatchShowLaps(unittest.TestCase):
         first_call = mock_log.call_args_list[0][0][0]
         self.assertIn("Laps recorded", first_call)
     
-    @patch('stopwatch.Stopwatch._log')
+    @patch('upscale_tools.stopwatch.Stopwatch._log')
     def test_show_laps_without_title(self, mock_log):
         """Test show_laps without title."""
         sw = Stopwatch()
@@ -503,7 +503,7 @@ class TestStopwatchShowLaps(unittest.TestCase):
         # Should only log lap info, not title
         self.assertEqual(mock_log.call_count, 1)
     
-    @patch('stopwatch.Stopwatch._log')
+    @patch('upscale_tools.stopwatch.Stopwatch._log')
     def test_show_laps_custom_title(self, mock_log):
         """Test show_laps with custom title."""
         sw = Stopwatch()
@@ -515,7 +515,7 @@ class TestStopwatchShowLaps(unittest.TestCase):
         first_call = mock_log.call_args_list[0][0][0]
         self.assertEqual(first_call, "My Custom Title")
     
-    @patch('stopwatch.Stopwatch._log')
+    @patch('upscale_tools.stopwatch.Stopwatch._log')
     def test_show_laps_multiple(self, mock_log):
         """Test show_laps with multiple laps."""
         sw = Stopwatch()
@@ -564,7 +564,7 @@ class TestStopwatchClassMethods(unittest.TestCase):
             Stopwatch.ENTRY_TEMPLATE = "Starting: {name}"
             Stopwatch.EXIT_TEMPLATE = "Done: {name} in {elapsed_time}"
             
-            with patch('stopwatch.Stopwatch._log') as mock_log:
+            with patch('upscale_tools.stopwatch.Stopwatch._log') as mock_log:
                 with Stopwatch(name="Test"):
                     pass
                 
@@ -588,8 +588,8 @@ class TestStopwatchClassMethods(unittest.TestCase):
 class TestStopwatchRichIntegration(unittest.TestCase):
     """Test suite for rich library integration."""
     
-    @patch('stopwatch._RICH_AVAILABLE', True)
-    @patch('stopwatch._console')
+    @patch('upscale_tools.stopwatch._RICH_AVAILABLE', True)
+    @patch('upscale_tools.stopwatch._console')
     def test_log_with_rich_available_and_enabled(self, mock_console):
         """Test _log uses rich.console when available and enabled."""
         # Save original
@@ -605,7 +605,7 @@ class TestStopwatchRichIntegration(unittest.TestCase):
         finally:
             Stopwatch.USE_RICH = original_use_rich
     
-    @patch('stopwatch._RICH_AVAILABLE', False)
+    @patch('upscale_tools.stopwatch._RICH_AVAILABLE', False)
     @patch('builtins.print')
     def test_log_with_rich_unavailable(self, mock_print):
         """Test _log uses print when rich is unavailable."""
@@ -614,7 +614,7 @@ class TestStopwatchRichIntegration(unittest.TestCase):
         
         mock_print.assert_called_once_with("Test message")
     
-    @patch('stopwatch._RICH_AVAILABLE', True)
+    @patch('upscale_tools.stopwatch._RICH_AVAILABLE', True)
     @patch('builtins.print')
     def test_log_with_rich_disabled(self, mock_print):
         """Test _log uses print when rich is disabled via USE_RICH."""

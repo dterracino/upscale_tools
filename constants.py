@@ -62,9 +62,13 @@ Original error: {error}"""
 # Supported scale factors for both engines
 SUPPORTED_SCALES = (2, 4)
 
-# Noise reduction levels for Waifu2x
-WAIFU2X_NOISE_LEVELS = (0, 1, 2, 3)
+# Noise reduction levels for Waifu2x (-1 to 3)
+# -1 = no effect (same as 0)
+# 0 = no noise reduction  
+# 1-3 = noise reduction levels (1=low, 2=medium, 3=high)
+WAIFU2X_NOISE_LEVELS = (-1, 0, 1, 2, 3)
 WAIFU2X_NOISE_LABELS = {
+    -1: "none",
     0: "none",
     1: "low",
     2: "medium",
@@ -126,3 +130,36 @@ DEFAULT_ENHANCE_STRENGTH = 60
 REALESRGAN_TILE_SIZE = 0
 REALESRGAN_TILE_PAD = 10
 REALESRGAN_PRE_PAD = 0
+
+
+# =============================================================================
+# Background Removal Configuration
+# =============================================================================
+
+# Supported rembg models
+REMBG_MODELS = [
+    'u2net',              # General purpose, best quality (default)
+    'u2netp',             # Lightweight, faster
+    'u2net_human_seg',    # Optimized for people
+    'u2net_cloth_seg',    # Optimized for clothing
+    'silueta',            # Alternative model
+    'isnet-general-use',  # ISNet high quality
+    'isnet-anime'         # ISNet for anime
+]
+
+# Default background removal model
+DEFAULT_BG_MODEL = 'u2net'
+
+# Alpha matting settings
+DEFAULT_ALPHA_MATTING = False
+DEFAULT_ALPHA_MATTING_FG_THRESHOLD = 240
+DEFAULT_ALPHA_MATTING_BG_THRESHOLD = 10
+DEFAULT_ALPHA_MATTING_ERODE_SIZE = 10
+
+ERROR_REMBG_DEPS = """❌ Background removal dependencies not installed!
+
+Install with:
+  • GPU (recommended): pip install rembg[gpu]
+  • CPU (works everywhere): pip install rembg
+
+Error details: {error}"""

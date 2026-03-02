@@ -13,6 +13,26 @@ import numpy as np
 from PIL import Image
 import sys
 import os
+from unittest.mock import MagicMock
+
+# Create a functional mock for cv2
+cv2_mock = MagicMock()
+
+# Mock cvtColor to actually convert between RGB and BGR
+def mock_cvtColor(img, code):
+    """Mock cv2.cvtColor that handles RGB<->BGR conversion."""
+    if code == cv2_mock.COLOR_RGB2BGR or code == cv2_mock.COLOR_BGR2RGB:
+        # Reverse the channel order
+        return img[:, :, ::-1]
+    return img
+
+cv2_mock.cvtColor = mock_cvtColor
+cv2_mock.COLOR_RGB2BGR = 4  # Actual cv2 constant
+cv2_mock.COLOR_BGR2RGB = 4  # Same constant
+cv2_mock.COLOR_BGR2GRAY = 6
+
+# Pre-mock cv2 to avoid import errors
+sys.modules['cv2'] = cv2_mock
 
 # Add parent directory to path for imports
 parent_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

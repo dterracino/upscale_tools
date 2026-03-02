@@ -131,7 +131,7 @@ class TestImageUpscalerInit(unittest.TestCase):
             ImageUpscaler()
         
         error_msg = str(context.exception)
-        self.assertIn("Required dependencies not available", error_msg)
+        self.assertIn("AI upscaling dependencies not installed", error_msg)
         self.assertIn("test error message", error_msg)
         self.assertIn("pip install", error_msg)
     

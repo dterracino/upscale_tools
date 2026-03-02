@@ -39,6 +39,7 @@ __author__ = 'Hueforge Optimizer Team'
 
 from .upscaler import ImageUpscaler
 from .waifu2x_upscaler import Waifu2xUpscaler
+from .bg_remove import BackgroundRemover, remove_background
 from .image_io import load_image, save_image, get_image_info
 from .utils import (
     check_dependencies,
@@ -49,7 +50,9 @@ from .utils import (
 __all__ = [
     'ImageUpscaler',
     'Waifu2xUpscaler',
+    'BackgroundRemover',
     'upscale_image',
+    'remove_background',
     'load_image',
     'save_image',
     'get_image_info',

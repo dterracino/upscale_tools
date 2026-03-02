@@ -13,6 +13,9 @@ facexlib>=0.3.0
 # Python implementation with CUDA support
 waifu2x-python>=0.0.1
 
+# Background removal
+rembg>=2.0.0
+
 # Enhancement filters
 opencv-python>=4.9.0
 
