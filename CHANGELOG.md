@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Restructured to standard nested package layout** - Source files moved from project root into `upscale_tools/` subdirectory
+  - `python -m upscale_tools` now works correctly from the project root
+  - Added `main.py` at project root as a thin runner for `python main.py [args]`
+  - Moved `waifu2x_ncnn_vulkan_binaries/` into the package folder (required for correct relative path resolution)
+  - Fixed `tests/test_cli_args.py` `sys.path` depth to match new layout
+  - `tests/` remains at the project root per convention
+
 ### Added
 
 - **Waifu2x upscaler support** - New alternative upscaling engine alongside Real-ESRGAN
