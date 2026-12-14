@@ -234,6 +234,8 @@ Choose the right model for your use case:
 
 ## Architecture
 
+Import `ImageUpscaler`, `check_dependencies`, `estimate_memory_usage`, and `upscale_image` directly from `upscale_tools`.
+
 - `model_registry.py` - Available checkpoints and their native and supported output scales
 - `upscale_session.py` - Shared inference boundary for CLI and Python callers, with model reuse for sequential images
 - `upscaler.py` - Real-ESRGAN implementation

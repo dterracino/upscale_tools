@@ -16,7 +16,7 @@ Quick reference for issues discovered in code review.
   input_mb = (width * height * 3 * 4) / 1e6
   total_mb = input_mb + output_mb + intermediate_mb
   return total_mb / 1000  # MB to GB?
-  
+
   # Should be:
   input_bytes = width * height * 3 * 4
   output_bytes = (width * scale) * (height * scale) * 3 * 4
@@ -109,16 +109,7 @@ Quick reference for issues discovered in code review.
 
 ### 7. Legacy Code Duplication
 
-- **File:** `legacy/upscale_tools.py`
-- **Status:** 🟡 OPEN
-- **Impact:** Maintenance burden, code duplication
-- **Details:** Entire module duplicates main code
-- **Options:**
-  1. Delete if unused
-  2. Add deprecation notice
-  3. Consolidate shared code
-- **Effort:** 1 hour
-- **Priority:** MEDIUM
+- **Status:** Resolved. Removed `legacy/upscale_tools.py` after verifying that the maintained package exports the same supported operations and model choices.
 
 ---
 
@@ -251,7 +242,7 @@ Quick reference for issues discovered in code review.
 ## Summary Statistics
 
 | Priority | Count | Status |
-|----------|-------|--------|
+| ---------- | ------- | -------- |
 | 🔴 High | 4 | All Open |
 | 🟡 Medium | 6 | All Open |
 | 🟢 Low | 7 | All Open |
@@ -260,7 +251,7 @@ Quick reference for issues discovered in code review.
 ## Estimated Total Effort
 
 - High Priority: ~4.5 hours
-- Medium Priority: ~3.5 hours  
+- Medium Priority: ~3.5 hours
 - Low Priority: ~6.5 hours
 - **Grand Total: ~14.5 hours**
 
@@ -273,7 +264,7 @@ Quick reference for issues discovered in code review.
 3. Fix error message inconsistencies (5 min)
 4. Start test coverage for `upscaler.py` (2 hours)
 
-**Total: ~2.5 hours**
+- **Total: ~2.5 hours**
 
 ### Week 2: Medium Priority
 
@@ -283,19 +274,19 @@ Quick reference for issues discovered in code review.
 4. Extract magic numbers (15 min)
 5. Continue test coverage (2 hours)
 
-**Total: ~3.5 hours**
+- **Total: ~3.5 hours**
 
 ### Week 3: Polish & Documentation
 
 1. Add README and docs (2 hours)
-2. Review and clean legacy code (1 hour)
+2. Review and clean legacy code (complete)
 3. Refactor long functions (1 hour)
 4. Complete remaining issues (1 hour)
 
-**Total: ~5 hours**
+- **Total: ~5 hours**
 
 ---
 
-**Document Created:** 2025-10-13  
-**Last Updated:** 2025-10-13  
+**Document Created:** 2025-10-13
+**Last Updated:** 2025-10-13
 **Next Review:** After addressing high-priority issues

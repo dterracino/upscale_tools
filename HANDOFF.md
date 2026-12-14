@@ -2,6 +2,8 @@
 
 ## Step 1 · Shared upscaling core
 
+The duplicate Real-ESRGAN module under `legacy/` was removed after checking its public API and model support against `upscale_tools`. The original source remains in Git history.
+
 `model_registry.py` owns model IDs and records native scale, supported output scales, precision, and tiling for the current backends. `UpscaleSession` owns a loaded backend for sequential use with one configuration. It accepts a decoded Pillow image and optional alpha and returns the upscaled image, alpha, and effective model, scale, and device. The CLI handles paths, options, and reporting. The existing `upscale_image()` function uses the same session while preserving its public signature and tuple return.
 
 Real-ESRGAN still uses FP32 and untiled inference. A `RealESRGAN_x4plus` request for 2× still runs a native 4× network before resizing. Waifu2x delegates automatic tiling to the Vulkan runner. Its TTA subclass extends the command produced by the pinned `waifu2x-python` 2.0.4 wrapper. Recheck that integration before changing the wrapper version.

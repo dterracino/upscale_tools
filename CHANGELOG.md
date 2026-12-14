@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- Removed the duplicate Real-ESRGAN module from `legacy/`. Use the `upscale_tools` package for its public API.
+
 ### Fixed
 
 - Waifu2x now passes `--tta` through to the Vulkan executable.

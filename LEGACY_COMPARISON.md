@@ -1,5 +1,7 @@
 # Legacy to Modular Conversion Analysis
 
+This comparison records the migration from the former `legacy/upscale_tools.py` file. That file has since been removed and can be read in Git history.
+
 ## Summary
 
 ✅ **All functionality preserved** - Nothing was lost in the conversion from `legacy/upscale_tools.py` to the modular architecture.
