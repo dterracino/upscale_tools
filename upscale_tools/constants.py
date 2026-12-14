@@ -80,7 +80,10 @@ WAIFU2X_NOISE_LABELS = {
 # Real-ESRGAN Model Configuration
 # =============================================================================
 
-@dataclass
+DEFAULT_REALESRGAN_MODEL = 'RealESRGAN_x4plus'
+
+
+@dataclass(frozen=True)
 class ModelConfig:
     """Configuration for a Real-ESRGAN model."""
     name: str
@@ -95,8 +98,8 @@ class ModelConfig:
 
 # Real-ESRGAN model configurations
 REALESRGAN_MODELS: Dict[str, ModelConfig] = {
-    'RealESRGAN_x4plus': ModelConfig(
-        name='RealESRGAN_x4plus',
+    DEFAULT_REALESRGAN_MODEL: ModelConfig(
+        name=DEFAULT_REALESRGAN_MODEL,
         url='https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth',
         scale=4,
         num_block=23

@@ -1,13 +1,15 @@
 import time
-from typing import ClassVar, List, Tuple
+from types import TracebackType
+from typing import ClassVar, List, Self, Tuple
 
 # --- Rich Integration (Optional) ---
 try:
     from rich.console import Console
     _console = Console()
-    _RICH_AVAILABLE = True
 except ImportError:
-    _RICH_AVAILABLE = False
+    _console = None
+
+_RICH_AVAILABLE = _console is not None
 
 class Stopwatch:
     """
@@ -32,29 +34,26 @@ class Stopwatch:
 
     # --- Class Attributes for Custom Output ---
     # Choose the correct default template based on whether 'rich' is available.
-    if _RICH_AVAILABLE:
-        _DEFAULT_ENTRY_TEMPLATE = _DEFAULT_ENTRY_TEMPLATE_RICH
-        _DEFAULT_EXIT_TEMPLATE = _DEFAULT_EXIT_TEMPLATE_RICH
-    else:
-        _DEFAULT_ENTRY_TEMPLATE = _DEFAULT_ENTRY_TEMPLATE_PLAIN
-        _DEFAULT_EXIT_TEMPLATE = _DEFAULT_EXIT_TEMPLATE_PLAIN
+    _DEFAULT_ENTRY_TEMPLATE = _DEFAULT_ENTRY_TEMPLATE_RICH if _RICH_AVAILABLE else _DEFAULT_ENTRY_TEMPLATE_PLAIN
+    _DEFAULT_EXIT_TEMPLATE = _DEFAULT_EXIT_TEMPLATE_RICH if _RICH_AVAILABLE else _DEFAULT_EXIT_TEMPLATE_PLAIN
 
     ENTRY_TEMPLATE: ClassVar[str] = _DEFAULT_ENTRY_TEMPLATE
     EXIT_TEMPLATE: ClassVar[str] = _DEFAULT_EXIT_TEMPLATE
     USE_RICH: ClassVar[bool] = _RICH_AVAILABLE
 
     @classmethod
-    def reset_templates(cls):
+    def reset_templates(cls) -> None:
         """Resets the entry and exit templates to their original default values."""
-        cls.ENTRY_TEMPLATE = cls._DEFAULT_ENTRY_TEMPLATE
-        cls.EXIT_TEMPLATE = cls._DEFAULT_EXIT_TEMPLATE
+        # These existing public attributes are mutable templates with uppercase API names.
+        cls.ENTRY_TEMPLATE = cls._DEFAULT_ENTRY_TEMPLATE  # pyright: ignore[reportConstantRedefinition]
+        cls.EXIT_TEMPLATE = cls._DEFAULT_EXIT_TEMPLATE  # pyright: ignore[reportConstantRedefinition]
 
     @staticmethod
     def format_time(t: float) -> str:
         """Formats a duration in seconds into a human-readable string."""
         if t < 1.0: return f"{t * 1000:.2f}ms"
         if t < 60: return f"{t:.2f}s"
-        parts = []
+        parts: list[str] = []
         mins, secs = divmod(t, 60)
         hrs, mins = divmod(mins, 60)
         if hrs > 0: parts.append(f"{int(hrs)}h")
@@ -63,7 +62,7 @@ class Stopwatch:
         if not parts: return "0s"
         return " ".join(parts)
 
-    def __init__(self, name=None, show_entry=None, show_exit=None):
+    def __init__(self, name: str | None = None, show_entry: bool | None = None, show_exit: bool | None = None) -> None:
         """
         Initializes the Stopwatch.
         
@@ -92,35 +91,35 @@ class Stopwatch:
         else:
             self.show_exit = show_exit
 
-    def _log(self, message: str):
+    def _log(self, message: str) -> None:
         """Prints a message, using rich if available and enabled."""
-        if Stopwatch.USE_RICH and _RICH_AVAILABLE:
+        if Stopwatch.USE_RICH and _RICH_AVAILABLE and _console is not None:
             _console.print(message)
         else:
             print(message)
 
     # --- Control Methods ---
-    def start(self):
+    def start(self) -> None:
         """Starts or resumes the stopwatch."""
         if not self._is_running:
             self._start_time = time.perf_counter()
             self._is_running = True
     
-    def stop(self):
+    def stop(self) -> None:
         """Stops or pauses the stopwatch, accumulating elapsed time."""
         if self._is_running:
             self._stop_time = time.perf_counter()
             self._elapsed += self._stop_time - self._start_time
             self._is_running = False
 
-    def reset(self):
+    def reset(self) -> None:
         """Resets the stopwatch to zero."""
         self._elapsed = 0.0
         self._laps = []
         self._last_lap_time = 0.0
         self._is_running = False
 
-    def lap(self, description="Lap"):
+    def lap(self, description: str = "Lap") -> float:
         """Records a lap, storing both the split time and total elapsed time."""
         total_time = self.total_seconds
         split_time = total_time - self._last_lap_time
@@ -128,7 +127,7 @@ class Stopwatch:
         self._last_lap_time = total_time
         return total_time
 
-    def show_laps(self, title="\nLaps recorded:"):
+    def show_laps(self, title: str = "\nLaps recorded:") -> None:
         """Displays all recorded lap information in a formatted list."""
         if not self._laps:
             return
@@ -150,7 +149,7 @@ class Stopwatch:
 
     # --- Properties ---
     @property
-    def is_running(self):
+    def is_running(self) -> bool:
         """Returns True if the stopwatch is currently running."""
         return self._is_running
         
@@ -163,38 +162,38 @@ class Stopwatch:
         return self._laps
 
     @property
-    def total_seconds(self):
+    def total_seconds(self) -> float:
         """Gets the total elapsed time in seconds."""
         if self._is_running:
             return self._elapsed + (time.perf_counter() - self._start_time)
         return self._elapsed
 
     @property
-    def total_minutes(self):
+    def total_minutes(self) -> float:
         """Gets the total elapsed time in minutes."""
         return self.total_seconds / 60.0
 
     @property
-    def total_hours(self):
+    def total_hours(self) -> float:
         """Gets the total elapsed time in hours."""
         return self.total_seconds / 3600.0
         
     @property
-    def total_milliseconds(self):
+    def total_milliseconds(self) -> float:
         """Gets the total elapsed time in milliseconds."""
         return self.total_seconds * 1000.0
 
     # --- Dunder Methods ---
-    def __str__(self):
+    def __str__(self) -> str:
         """Returns a smartly formatted string of the elapsed time."""
         return Stopwatch.format_time(self.total_seconds)
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         """Returns an unambiguous string representation for developers."""
         status = "Running" if self.is_running else "Stopped"
         return f"Stopwatch(name='{self.name}', elapsed={self.total_seconds:.4f}s, status='{status}')"
 
-    def __enter__(self):
+    def __enter__(self) -> Self:
         """Starts the stopwatch when entering the 'with' block."""
         if self.show_entry and self.name:
             self._log(Stopwatch.ENTRY_TEMPLATE.format(name=self.name))
@@ -202,7 +201,9 @@ class Stopwatch:
         self.start()
         return self
 
-    def __exit__(self, exc_type, exc_val, exc_tb):
+    def __exit__(
+        self, exc_type: type[BaseException] | None, exc_val: BaseException | None, exc_tb: TracebackType | None,
+    ) -> None:
         """Stops the stopwatch and prints the elapsed time."""
         self.stop()
         if self.show_exit:
@@ -233,11 +234,11 @@ if __name__ == "__main__":
     time.sleep(0.4)
     timer.lap("First part done")
     timer.stop()
-    timer._log(f"Stopped at: {timer}")
+    print(f"Stopped at: {timer}")
     timer.start() # Resume
     time.sleep(0.3)
     timer.stop()
-    timer._log(f"Final time: {timer}")
+    print(f"Final time: {timer}")
     timer.show_laps()
     print(f"Developer view: {repr(timer)}")
 

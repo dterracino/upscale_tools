@@ -7,9 +7,12 @@ package which wraps the waifu2x-ncnn-vulkan executable.
 """
 
 import os
+import sys
 import tempfile
 from pathlib import Path
 from typing import Optional, Tuple
+
+from PIL import Image
 
 from .constants import (
     SUPPORTED_SCALES,
@@ -18,19 +21,27 @@ from .constants import (
     ERROR_GPU_OOM
 )
 
-# Try to import Waifu2x dependencies
+_waifu2x_error = ""
 try:
-    import numpy as np
-    from PIL import Image
     from waifu2x_python import Waifu2x, ProcessingConfig, ModelType
-    WAIFU2X_AVAILABLE = True
-    WAIFU2X_ERROR = ""
+    class _TtaWaifu2x(Waifu2x):
+        """Add the Vulkan flag omitted by waifu2x-python 2.0.4."""
+
+        def _build_command(
+            self, input_path: str | os.PathLike[str], output_path: str | os.PathLike[str], **overrides: object
+        ) -> list[str]:
+            return [*super()._build_command(input_path, output_path, **overrides), '-x']
+
+    _tta_runner = _TtaWaifu2x
 except ImportError as e:
-    WAIFU2X_AVAILABLE = False
-    WAIFU2X_ERROR = str(e)
-    # Import PIL separately since it's always needed
-    from PIL import Image
-    import numpy as np
+    _waifu2x_error = str(e)
+    Waifu2x = None
+    ProcessingConfig = None
+    ModelType = None
+    _tta_runner = None
+
+WAIFU2X_AVAILABLE = Waifu2x is not None
+WAIFU2X_ERROR = _waifu2x_error
 
 
 class Waifu2xUpscaler:
@@ -48,7 +59,7 @@ class Waifu2xUpscaler:
         noise: int = 0,
         gpu_id: int = 0,
         tta_mode: bool = False
-    ):
+    ) -> None:
         """
         Initialize the Waifu2x upscaler.
         
@@ -101,7 +112,7 @@ class Waifu2xUpscaler:
         package_dir = Path(__file__).parent
         binary_path = package_dir / "waifu2x_ncnn_vulkan_binaries" / "windows" / "waifu2x-ncnn-vulkan.exe"
         
-        if binary_path.exists():
+        if sys.platform == 'win32' and binary_path.is_file():
             return binary_path
         
         # Otherwise, let waifu2x-python search default locations
@@ -114,7 +125,10 @@ class Waifu2xUpscaler:
         On first run, this will download the model files if needed.
         Subsequent runs will use the cached model.
         """
-        # Create processing configuration
+        runner = _tta_runner if self.tta_mode else Waifu2x
+        if runner is None or ProcessingConfig is None or ModelType is None:
+            raise ImportError(ERROR_WAIFU2X_DEPS.format(error=WAIFU2X_ERROR))
+
         config = ProcessingConfig(
             model=ModelType.CUNET,  # High-quality model
             scale=self.scale,
@@ -125,7 +139,7 @@ class Waifu2xUpscaler:
         )
         
         # Initialize Waifu2x with executable path
-        self.upsampler = Waifu2x(
+        self.upsampler = runner(
             executable_path=str(self.executable_path) if self.executable_path else None,
             config=config
         )
@@ -150,66 +164,36 @@ class Waifu2xUpscaler:
         """
         if self.upsampler is None:
             raise RuntimeError("Model not loaded! Call load_model() first.")
+
+        from waifu2x_python.exceptions import Waifu2xError
         
-        # waifu2x-python works with files, so we need to use temp files
-        with tempfile.NamedTemporaryFile(suffix='.png', delete=False) as input_file:
-            input_path = input_file.name
-            # Save input image
+        with tempfile.TemporaryDirectory(prefix='waifu2x-') as workdir:
+            input_path = Path(workdir) / 'input.png'
+            output_path = Path(workdir) / 'output.png'
             img.save(input_path, 'PNG')
-        
-        with tempfile.NamedTemporaryFile(suffix='.png', delete=False) as output_file:
-            output_path = output_file.name
-        
-        try:
-            # Process image with Waifu2x
-            result = self.upsampler.process(input_path, output_path)
-            
+            try:
+                result = self.upsampler.process(input_path, output_path)
+            except Waifu2xError as error:
+                raise self._processing_error(img.size, str(error)) from error
             if not result.success:
-                # Check for common errors
-                error_msg = result.error_message or "Unknown error"
-                if "out of memory" in error_msg.lower() or "vkAllocateMemory" in error_msg.lower():
-                    raise RuntimeError(
-                        ERROR_GPU_OOM.format(
-                            width=img.size[0],
-                            height=img.size[1],
-                            error=error_msg
-                        )
-                    )
-                elif self.gpu_id == -1 and ("3221225477" in error_msg or "failed" in error_msg.lower()):
-                    raise RuntimeError(
-                        f"Waifu2x CPU mode failed (this is a known issue with waifu2x-ncnn-vulkan on some systems).\n"
-                        f"Try using GPU mode instead: gpu_id=0\n"
-                        f"Original error: {error_msg}"
-                    )
-                else:
-                    raise RuntimeError(f"Waifu2x processing failed: {error_msg}")
-            
-            # Load the upscaled image
-            upscaled_img = Image.open(output_path)
-            upscaled_img.load()  # Ensure image data is loaded before file is deleted
-            
-        finally:
-            # Clean up temp files
-            try:
-                os.unlink(input_path)
-            except Exception:
-                pass
-            try:
-                os.unlink(output_path)
-            except Exception:
-                pass
-        
-        # Handle alpha channel if present
-        upscaled_alpha = None
-        if alpha_channel is not None:
-            # Upscale alpha using high-quality Lanczos interpolation
-            new_size = (
-                alpha_channel.width * self.scale,
-                alpha_channel.height * self.scale
-            )
-            upscaled_alpha = alpha_channel.resize(new_size, Image.Resampling.LANCZOS)
-        
+                message = str(result.error) if result.error is not None else 'Unknown error'
+                raise self._processing_error(img.size, message) from result.error
+            with Image.open(output_path) as output:
+                upscaled_img = output.copy()
+
+        upscaled_alpha = (
+            alpha_channel.resize(upscaled_img.size, Image.Resampling.LANCZOS)
+            if alpha_channel is not None else None
+        )
         return upscaled_img, upscaled_alpha
+
+    def _processing_error(self, size: tuple[int, int], message: str) -> RuntimeError:
+        lowered = message.lower()
+        if 'out of memory' in lowered or 'vkallocatememory' in lowered:
+            return RuntimeError(ERROR_GPU_OOM.format(width=size[0], height=size[1], error=message))
+        if self.gpu_id == -1 and ('3221225477' in lowered or 'failed' in lowered):
+            return RuntimeError(f'Waifu2x CPU mode failed. Try GPU mode (--gpu-id 0).\n{message}')
+        return RuntimeError(f'Waifu2x processing failed: {message}')
     
     def get_device_info(self) -> str:
         """

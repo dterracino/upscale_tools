@@ -5,20 +5,21 @@ rembg is a tool to remove images background using deep learning models.
 It uses U2-Net for accurate subject segmentation and background removal.
 """
 
-from typing import Optional, Tuple
+from typing import Tuple
 from PIL import Image
+from .constants import ERROR_REMBG_DEPS, REMBG_MODELS
 
-# Try to import rembg dependencies
+_rembg_error = ""
 try:
     from rembg import remove as rembg_remove
     from rembg import new_session
-    REMBG_AVAILABLE = True
-    REMBG_ERROR = ""
 except ImportError as e:
-    REMBG_AVAILABLE = False
-    REMBG_ERROR = str(e)
-    # Import PIL separately since it's always needed
-    from PIL import Image
+    _rembg_error = str(e)
+    new_session = None
+    rembg_remove = None
+
+REMBG_AVAILABLE = new_session is not None
+REMBG_ERROR = _rembg_error
 
 
 class BackgroundRemover:
@@ -66,14 +67,10 @@ class BackgroundRemover:
             )
         
         # Validate model name
-        valid_models = [
-            'u2net', 'u2netp', 'u2net_human_seg', 'u2net_cloth_seg',
-            'silueta', 'isnet-general-use', 'isnet-anime'
-        ]
-        if model_name not in valid_models:
+        if model_name not in REMBG_MODELS:
             raise ValueError(
                 f"Unknown model: {model_name}. "
-                f"Choose from: {valid_models}"
+                f"Choose from: {REMBG_MODELS}"
             )
         
         self.model_name = model_name
@@ -91,6 +88,8 @@ class BackgroundRemover:
         Subsequent runs will use the cached model.
         """
         # Create rembg session with selected model
+        if new_session is None:
+            raise ImportError(ERROR_REMBG_DEPS.format(error=REMBG_ERROR))
         self.session = new_session(self.model_name)
     
     def remove_background(
@@ -113,6 +112,8 @@ class BackgroundRemover:
         """
         if self.session is None:
             raise RuntimeError("Model not loaded! Call load_model() first.")
+        if rembg_remove is None:
+            raise ImportError(ERROR_REMBG_DEPS.format(error=REMBG_ERROR))
         
         # Convert to RGB if needed (rembg expects RGB)
         if img.mode == 'RGBA':

@@ -1,0 +1,2 @@
+include main.py requirements.txt requirements-gpu.txt
+recursive-include typings *.pyi

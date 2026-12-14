@@ -422,9 +422,7 @@ class TestImageUpscalerGetDeviceInfo(unittest.TestCase):
         mock_torch.cuda.get_device_name.return_value = "NVIDIA GeForce RTX 3080"
         
         # Mock device properties
-        mock_properties = Mock()
-        mock_properties.total_memory = 10 * 1e9  # 10 GB
-        mock_torch.cuda.get_device_properties.return_value = mock_properties
+        mock_torch.cuda.mem_get_info.return_value = (0, 10_000_000_000)
         
         upscaler = ImageUpscaler(gpu_id=0)
         device_info = upscaler.get_device_info()
@@ -442,9 +440,7 @@ class TestImageUpscalerGetDeviceInfo(unittest.TestCase):
         mock_torch.cuda.is_available.return_value = True
         mock_torch.cuda.get_device_name.return_value = "Test GPU"
         
-        mock_properties = Mock()
-        mock_properties.total_memory = 8 * 1e9
-        mock_torch.cuda.get_device_properties.return_value = mock_properties
+        mock_torch.cuda.mem_get_info.return_value = (0, 8_000_000_000)
         
         upscaler = ImageUpscaler()
         device_info = upscaler.get_device_info()

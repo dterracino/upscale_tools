@@ -23,35 +23,27 @@ AI-powered image upscaling and background removal using Real-ESRGAN, Waifu2x, an
 
 ## Installation
 
-### Option 1: CPU-only (works everywhere, slower)
+On Windows, create the repository venv with Python 3.12.
 
-```bash
-pip install -r requirements.txt
+```powershell
+py -3.12 -m venv .venv
 ```
 
-### Option 2: GPU with CUDA (NVIDIA GPUs, faster)
+### CPU PyTorch
 
-```bash
-pip install -r requirements-gpu.txt
+```powershell
+.\.venv\Scripts\python.exe -m pip install -e '.[backends,cpu]' --extra-index-url https://download.pytorch.org/whl/cpu
 ```
 
-**Important - Waifu2x Setup**: The `waifu2x-python` package requires the `waifu2x-ncnn-vulkan` binary executable:
+### NVIDIA GPU with CUDA 12.8
 
-1. Pre-built binaries are included in this repository at:
-   - `waifu2x_ncnn_vulkan_binaries/windows/waifu2x-ncnn-vulkan.exe` (Windows)
+```powershell
+.\.venv\Scripts\python.exe -m pip install -e '.[backends,gpu]' --extra-index-url https://download.pytorch.org/whl/cu128
+```
 
-2. If binaries are missing or you need them for Linux/macOS, download from:
-   - [waifu2x-ncnn-vulkan releases](https://github.com/nihui/waifu2x-ncnn-vulkan/releases)
-   - Extract to the `waifu2x_ncnn_vulkan_binaries/{platform}/` directory
+`pyproject.toml` defines the package, runtime extras, and pinned PyTorch/Torchvision pair and BasicSR revision. The existing `requirements.txt` and `requirements-gpu.txt` commands select the same extras and wheel index. The install provides `upscale-tools.exe` in the venv's `Scripts` directory. On Windows, `./run.ps1 image.png --scale 4x` uses the repository venv even when launched from another directory. The `python -m upscale_tools` examples below assume that venv is active.
 
-3. The library will automatically detect and use the bundled executable
-
-**Note**:
-
-- Real-ESRGAN uses PyTorch with CUDA for GPU acceleration
-- Waifu2x uses Vulkan for GPU acceleration (works with NVIDIA, AMD, and Intel GPUs)
-- Both upscalers support GPU and CPU modes
-- Waifu2x CPU mode may not work on all systems (use GPU mode: `--gpu-id 0`)
+Real-ESRGAN uses PyTorch and Waifu2x uses Vulkan. Waifu2x automatically uses the bundled Windows executable under `upscale_tools/waifu2x_ncnn_vulkan_binaries/windows/`. For other platforms, install `waifu2x-ncnn-vulkan` with its matching model files and make the executable available to `waifu2x-python`. Both engines offer CPU mode via `--gpu-id -1`. Waifu2x CPU mode may fail on some systems. [Waifu2x Vulkan releases](https://github.com/nihui/waifu2x-ncnn-vulkan/releases)
 
 ## Usage
 
@@ -242,8 +234,8 @@ Choose the right model for your use case:
 
 ## Architecture
 
-The library follows clean separation of concerns:
-
+- `model_registry.py` - Available checkpoints and their native and supported output scales
+- `upscale_session.py` - Shared inference boundary for CLI and Python callers, with model reuse for sequential images
 - `upscaler.py` - Real-ESRGAN implementation
 - `waifu2x_upscaler.py` - Waifu2x implementation
 - `bg_remove.py` - Background removal using rembg/U2-Net
@@ -251,33 +243,26 @@ The library follows clean separation of concerns:
 - `quality_enhance.py` - Post-processing enhancement (optional)
 - `utils.py` - Utility functions (memory estimation, dependency checks)
 - `constants.py` - Centralized configuration and constants (DRY principle)
-- `cli.py` - Thin CLI layer (argument parsing only, all logic delegated)
+- `cli.py` - Command-line arguments, file workflow, and terminal reporting
 - `stopwatch.py` - Performance timing utility
 - `tests/` - Comprehensive unit tests
 
 ## Testing
 
-Run the test suite:
+Install the `dev` extra after the selected runtime profile, then run strict Pyright and the test suite.
 
-```bash
-python -m unittest discover tests -v
+```powershell
+.\.venv\Scripts\python.exe -m pip install -e '.[dev]'
+.\.venv\Scripts\python.exe -m pyright
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-Test coverage includes:
-
-- Real-ESRGAN upscaler (15 tests)
-- Waifu2x upscaler (14 tests)
-- Background removal (22 tests)
-- Image I/O with transparency handling (12 tests)
-- CLI argument parsing (5 tests)
-- Utility functions (21 tests)
-- Quality enhancement (11 tests)
-- Stopwatch timing utility (5 tests)
+Strict Pyright covers `upscale_tools/`, `main.py`, and the narrow third-party declarations under `typings/`. The runtime suite also exercises both upscalers, the shared session, transparency through CLI background removal, image I/O, and quality enhancement. Waifu2x integration tests exercise the Vulkan executable.
 
 ## Performance Tips
 
-1. **Memory**: Upscaling uses significant memory. The tool estimates memory usage before processing.
-   - Reduce scale factor if running out of memory
+1. **Memory.** Real-ESRGAN prints a rough image-memory estimate before processing. Model weights and runtime overhead add to that estimate.
+   - Use `--model RealESRGAN_x2plus --scale 2x` to reduce native inference size. The default 4× checkpoint still runs at native 4× before producing a requested 2× image.
    - Use CPU mode (`--gpu-id -1`) if GPU memory is limited
 
 2. **Speed**:
@@ -293,10 +278,10 @@ Test coverage includes:
 
 ## Requirements
 
-- Python 3.8+
-- PyTorch 2.0+ (CPU or GPU)
+- Python 3.12
+- PyTorch 2.11.0 and Torchvision 0.26.0 using the matching CPU or CUDA wheels
 - Real-ESRGAN 0.3.0+ (for upscaling)
-- waifu2x-python 0.0.1+ (for Waifu2x upscaling)
+- waifu2x-python 2.0.4 (for Waifu2x upscaling)
   - Requires waifu2x-ncnn-vulkan binary (included in repository)
 - rembg 2.0.0+ (for background removal)
 - OpenCV 4.9.0+ (for quality enhancement)

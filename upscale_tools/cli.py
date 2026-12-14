@@ -1,8 +1,7 @@
 """
 Command-line interface for upscale_tools.
 
-This is a THIN CLI layer - it only handles argument parsing and calls
-the core functions. All actual logic lives in other modules.
+Parse arguments, manage files, and report progress for local image processing.
 """
 
 import argparse
@@ -12,20 +11,18 @@ from typing import Tuple
 
 from PIL import Image
 
-from .upscaler import ImageUpscaler
-from .waifu2x_upscaler import Waifu2xUpscaler, WAIFU2X_AVAILABLE
-from .bg_remove import BackgroundRemover, REMBG_AVAILABLE
-from .image_io import load_image, save_image, get_image_info
-from .utils import check_dependencies, estimate_memory_usage
+from .image_io import load_image, save_image
+from .model_registry import DEFAULT_MODELS, MODELS
+from .upscale_session import UpscaleRequest, UpscaleSession
 from .stopwatch import Stopwatch
+from .utils import estimate_memory_usage
 from .constants import (
     WAIFU2X_NOISE_LABELS,
-    ERROR_WAIFU2X_DEPS,
-    SUPPORTED_SCALES,
     DEFAULT_JPEG_QUALITY,
+    DEFAULT_ENHANCE_STRENGTH,
     REMBG_MODELS,
     DEFAULT_BG_MODEL,
-    ERROR_REMBG_DEPS
+    ERROR_REMBG_DEPS,
 )
 
 def format_file_size(bytes_size: int) -> str:
@@ -37,7 +34,7 @@ def format_file_size(bytes_size: int) -> str:
         size /= 1024.0
     return f"{size:.2f} TB"
 
-def parse_args():
+def parse_args() -> argparse.Namespace:
     """Parse command-line arguments."""
     parser = argparse.ArgumentParser(
         description='AI-powered image upscaling and background removal using Real-ESRGAN, Waifu2x, or rembg',
@@ -70,29 +67,30 @@ Examples:
     
     # Upscaler selection
     parser.add_argument('--upscaler',
-                       choices=['realesrgan', 'waifu2x'],
+                       choices=DEFAULT_MODELS,
                        default='realesrgan',
                        help='Which upscaling engine to use (default: realesrgan)')
     
     # Quality enhancement options
     parser.add_argument('--enhance', action='store_true', 
                        help='Enable quality enhancement (sharpen + local contrast + back-projection)')
-    parser.add_argument('--enhance-strength', type=int, default=60, 
+    parser.add_argument('--enhance-strength', type=int, default=DEFAULT_ENHANCE_STRENGTH,
                        help='Quality enhancement strength (0-100, default 60)')
     parser.add_argument('--no-backproj', dest='backproj', action='store_false', 
                        help='Disable back-projection refinement')
     parser.set_defaults(backproj=True)
 
     # Upscaling options
-    parser.add_argument('--scale', 
-                       choices=['2x', '4x'], 
+    scales = sorted({scale for model in MODELS.values() for scale in model.output_scales})
+    parser.add_argument('--scale',
+                       choices=[f'{scale}x' for scale in scales],
                        default=None,
                        help='Upscaling factor (optional if only removing background). Both engines support 2x and 4x')
     
     # Real-ESRGAN specific options
     parser.add_argument('--model', 
-                       choices=['RealESRGAN_x4plus', 'RealESRNet_x4plus', 'RealESRGAN_x2plus'],
-                       default='RealESRGAN_x4plus',
+                       choices=[model.model_id for model in MODELS.values() if model.engine == 'realesrgan'],
+                       default=DEFAULT_MODELS['realesrgan'],
                        help='[Real-ESRGAN] Which model to use (default: RealESRGAN_x4plus)')
     
     # Waifu2x specific options
@@ -148,57 +146,6 @@ Examples:
 # Helper Functions (Separation of Concerns)
 # =============================================================================#
 
-def validate_dependencies(upscaler: str, remove_bg: bool = False) -> None:
-    """
-    Validate that dependencies for the selected operations are available.
-    
-    Args:
-        upscaler: Which upscaler is being used ('realesrgan' or 'waifu2x')
-        remove_bg: Whether background removal is requested
-        
-    Raises:
-        SystemExit: If dependencies are missing
-    """
-    if upscaler == 'realesrgan':
-        deps_ok, error_msg = check_dependencies()
-        if not deps_ok:
-            print(error_msg, file=sys.stderr)
-            sys.exit(1)
-    elif upscaler == 'waifu2x':
-        if not WAIFU2X_AVAILABLE:
-            from .waifu2x_upscaler import WAIFU2X_ERROR
-            print(ERROR_WAIFU2X_DEPS.format(error=WAIFU2X_ERROR), file=sys.stderr)
-            sys.exit(1)
-    
-    if remove_bg:
-        if not REMBG_AVAILABLE:
-            from .bg_remove import REMBG_ERROR
-            print(ERROR_REMBG_DEPS.format(error=REMBG_ERROR), file=sys.stderr)
-            sys.exit(1)
-
-
-def validate_scale(upscaler: str, scale_factor: int) -> None:
-    """
-    Validate that the scale factor is supported by the upscaler.
-    
-    Args:
-        upscaler: Which upscaler is being used
-        scale_factor: The scaling factor (e.g., 2, 4)
-        
-    Raises:
-        SystemExit: If scale is not supported
-    """
-    if scale_factor not in SUPPORTED_SCALES:
-        engine_name = "Real-ESRGAN" if upscaler == 'realesrgan' else "Waifu2x"
-        supported = ' and '.join(f"{s}x" for s in SUPPORTED_SCALES)
-        print(
-            f"❌ Error: {engine_name} only supports {supported} scaling, "
-            f"got {scale_factor}x",
-            file=sys.stderr
-        )
-        sys.exit(1)
-
-
 def validate_input_file(input_path: Path) -> int:
     """
     Validate that the input file exists and get its size.
@@ -250,7 +197,7 @@ def determine_output_path(input_path: Path, output_arg: str | None, remove_bg: b
             return input_path.parent / f"{input_path.stem}{suffix}{input_path.suffix}"
 
 
-def print_header(upscaler: str, args) -> None:
+def print_header(upscaler: str, args: argparse.Namespace) -> None:
     """
     Print processing header with configuration details.
     
@@ -261,7 +208,7 @@ def print_header(upscaler: str, args) -> None:
     input_path = Path(args.input)
     output_path = determine_output_path(input_path, args.output, args.remove_bg, args.scale is not None)
     
-    operations = []
+    operations: list[str] = []
     if args.scale:
         engine_name = "Real-ESRGAN" if upscaler == 'realesrgan' else "Waifu2x"
         operations.append(f"Upscaling ({engine_name})")
@@ -277,12 +224,10 @@ def print_header(upscaler: str, args) -> None:
     if args.scale:
         print(f"   Scale: {args.scale}")
         
-        if upscaler == 'realesrgan':
-            print(f"   Model: {args.model}")
-        else:
+        if upscaler == 'waifu2x':
             print(f"   Noise reduction: {WAIFU2X_NOISE_LABELS[args.noise]}")
-            if args.tta:
-                print(f"   TTA mode: enabled (slower, higher quality)")
+            print(f"   TTA: {'on' if args.tta else 'off'}")
+        print(f"   Quality enhancement: {'on' if args.enhance else 'off'}")
     
     if args.remove_bg:
         print(f"   BG Model: {args.bg_model}")
@@ -290,7 +235,7 @@ def print_header(upscaler: str, args) -> None:
             print(f"   Alpha matting: enabled")
 
 
-def load_and_validate_image(input_path: Path) -> Tuple[Image.Image, Image.Image | None, str]:
+def load_and_validate_image(input_path: Path) -> Tuple[Image.Image, Image.Image | None, str | None]:
     """
     Load and validate the input image.
     
@@ -320,40 +265,8 @@ def load_and_validate_image(input_path: Path) -> Tuple[Image.Image, Image.Image 
         sys.exit(1)
 
 
-def create_upscaler(upscaler_type: str, scale_factor: int, args):
-    """
-    Create and initialize the upscaler.
-    
-    Args:
-        upscaler_type: Which upscaler to use ('realesrgan' or 'waifu2x')
-        scale_factor: Scaling factor
-        args: Parsed command-line arguments
-        
-    Returns:
-        Tuple of (upscaler_instance, model_description)
-    """
-    if upscaler_type == 'realesrgan':
-        upscaler = ImageUpscaler(
-            scale=scale_factor,
-            model_name=args.model,
-            gpu_id=args.gpu_id
-        )
-        model_desc = args.model
-    else:  # waifu2x
-        upscaler = Waifu2xUpscaler(
-            scale=scale_factor,
-            noise=args.noise,
-            gpu_id=args.gpu_id if args.gpu_id is not None else 0,
-            tta_mode=args.tta
-        )
-        model_desc = "Waifu2x"
-    
-    return upscaler, model_desc
-
-
 def perform_upscaling(
-    upscaler,
-    model_desc: str,
+    request: UpscaleRequest,
     img: Image.Image,
     alpha_channel: Image.Image | None,
     sw: Stopwatch
@@ -362,8 +275,7 @@ def perform_upscaling(
     Perform the upscaling operation.
     
     Args:
-        upscaler: The upscaler instance
-        model_desc: Model description for display
+        request: Selected backend and its settings
         img: Input image
         alpha_channel: Optional alpha channel
         sw: Stopwatch for timing
@@ -375,23 +287,31 @@ def perform_upscaling(
         SystemExit: If upscaling fails
     """
     try:
-        device_info = upscaler.get_device_info()
-        print(f"   Device: {device_info}")
-        
-        print(f"\n⏳ Loading AI model ({model_desc})...")
-        upscaler.load_model()
+        session = UpscaleSession(request)
+        print(f"   Model: {session.model.label}")
+        print(f"   Device: {session.device}")
+        print(f"   Scale: {request.scale}x output, {session.model.native_scale}x native")
+        print(f"   Precision: {session.model.precision}; tiling: {session.model.tiling}")
+        if session.model.engine == 'realesrgan':
+            scale = max(request.scale, session.model.native_scale)
+            estimate = estimate_memory_usage(img.width, img.height, scale)
+            print(f"   Rough image-memory estimate: {estimate:.2f} GiB (excludes model and runtime overhead)")
+
+        print(f"\n⏳ Loading AI model ({session.model.label})...")
+        session.load_model()
         print(f"   ✓ Model loaded")
         sw.lap("Model load")
         
         print(f"\nRunning neural network upscaling...")
-        upscaled_img, upscaled_alpha = upscaler.upscale(img, alpha_channel)
+        result = session.upscale(img, alpha_channel)
+        upscaled_img, upscaled_alpha = result.image, result.alpha
         
         print(f"   ✓ Upscaling complete! ({upscaled_img.size[0]}×{upscaled_img.size[1]})")
         sw.lap("Upscaling")
         
         return upscaled_img, upscaled_alpha
         
-    except RuntimeError as e:
+    except (ImportError, RuntimeError, ValueError) as e:
         print(f"\n❌ Upscaling failed: {e}", file=sys.stderr)
         sys.exit(1)
     except Exception as e:
@@ -403,7 +323,7 @@ def apply_quality_enhancement(
     upscaled_img: Image.Image,
     original_img: Image.Image,
     scale_factor: int,
-    args,
+    args: argparse.Namespace,
     sw: Stopwatch
 ) -> Image.Image:
     """
@@ -458,7 +378,8 @@ def apply_quality_enhancement(
 
 def perform_background_removal(
     img: Image.Image,
-    args,
+    alpha: Image.Image | None,
+    args: argparse.Namespace,
     sw: Stopwatch
 ) -> Tuple[Image.Image, Image.Image]:
     """
@@ -466,6 +387,7 @@ def perform_background_removal(
     
     Args:
         img: Input image (RGB)
+        alpha: Existing transparency, if present
         args: Parsed command-line arguments
         sw: Stopwatch for timing
         
@@ -475,15 +397,14 @@ def perform_background_removal(
     Raises:
         SystemExit: If background removal fails
     """
-    if not args.remove_bg:
-        return img, None
-    
     print(f"\n🎭 Removing background...")
     print(f"   Model: {args.bg_model}")
     if args.alpha_matting:
         print(f"   Alpha matting: enabled (better edges)")
     
     try:
+        from .bg_remove import BackgroundRemover
+
         # Create background remover
         bg_remover = BackgroundRemover(
             model_name=args.bg_model,
@@ -496,6 +417,9 @@ def perform_background_removal(
         print(f"   ✓ Model loaded")
         
         # Remove background
+        if alpha is not None:
+            img = img.copy()
+            img.putalpha(alpha)
         result_rgba, alpha_mask = bg_remover.remove_background(img)
         print(f"   ✓ Background removed")
         sw.lap("Background removal")
@@ -504,7 +428,7 @@ def perform_background_removal(
         result_rgb = result_rgba.convert('RGB')
         return result_rgb, alpha_mask
         
-    except RuntimeError as e:
+    except (ImportError, RuntimeError, ValueError) as e:
         print(f"\n❌ Background removal failed: {e}", file=sys.stderr)
         sys.exit(1)
     except Exception as e:
@@ -517,7 +441,7 @@ def save_and_report(
     upscaled_alpha: Image.Image | None,
     output_path: Path,
     input_file_size: int,
-    args
+    args: argparse.Namespace
 ) -> None:
     """
     Save the upscaled image and report results.
@@ -581,23 +505,23 @@ def save_and_report(
 # Main Entry Point
 # =============================================================================#
 
-def main():
+def main() -> None:
     """CLI entry point for upscale_tools."""
     args = parse_args()
     
     # Parse scale factor (if scaling requested)
     scale_factor = int(args.scale.replace('x', '')) if args.scale else None
     
-    # Validation steps (fail fast)
-    if scale_factor:
-        validate_dependencies(args.upscaler, args.remove_bg)
-        validate_scale(args.upscaler, scale_factor)
-    elif args.remove_bg:
-        # Just background removal, no upscaling
-        validate_dependencies(args.upscaler, remove_bg=True)
-    else:
+    if scale_factor is None and not args.remove_bg:
         print("❌ Error: Must specify --scale or --remove-bg (or both)", file=sys.stderr)
         sys.exit(1)
+
+    if args.remove_bg:
+        from .bg_remove import REMBG_AVAILABLE, REMBG_ERROR
+
+        if not REMBG_AVAILABLE:
+            print(ERROR_REMBG_DEPS.format(error=REMBG_ERROR), file=sys.stderr)
+            sys.exit(1)
     
     input_path = Path(args.input)
     input_file_size = validate_input_file(input_path)
@@ -607,7 +531,7 @@ def main():
     print_header(args.upscaler, args)
     
     # Load and validate input image
-    img, alpha_channel, original_format = load_and_validate_image(input_path)
+    img, alpha_channel, _ = load_and_validate_image(input_path)
     
     # Processing workflow
     with Stopwatch() as sw:
@@ -616,23 +540,15 @@ def main():
         
         # Step 1: Upscaling (if requested)
         if scale_factor:
-            # Estimate and display memory requirements
-            original_width, original_height = img.size
-            estimated_gb = estimate_memory_usage(original_width, original_height, scale_factor)
-            new_width = original_width * scale_factor
-            new_height = original_height * scale_factor
-            
-            print(f"\n🔬 Processing:")
-            print(f"   Upscaling: {original_width}×{original_height} → {new_width}×{new_height}")
-            print(f"   Estimated memory: ~{estimated_gb:.1f}GB")
-            
-            # Create upscaler
-            upscaler, model_desc = create_upscaler(args.upscaler, scale_factor, args)
-            
-            # Upscale
-            upscaled_img, upscaled_alpha = perform_upscaling(
-                upscaler, model_desc, img, alpha_channel, sw
+            request = UpscaleRequest(
+                scale=scale_factor,
+                engine=args.upscaler,
+                model_id=args.model if args.upscaler == 'realesrgan' else None,
+                gpu_id=args.gpu_id,
+                noise=args.noise,
+                tta=args.tta,
             )
+            upscaled_img, upscaled_alpha = perform_upscaling(request, img, alpha_channel, sw)
             final_alpha = upscaled_alpha
             
             # Optional quality enhancement
@@ -643,9 +559,9 @@ def main():
         # Step 2: Background removal (if requested)
         if args.remove_bg:
             # Remove background from the (potentially upscaled) image
-            bg_removed_img, bg_alpha = perform_background_removal(upscaled_img, args, sw)
+            bg_removed_img, bg_alpha = perform_background_removal(upscaled_img, final_alpha, args, sw)
             upscaled_img = bg_removed_img
-            final_alpha = bg_alpha  # Background removal generates new alpha
+            final_alpha = bg_alpha
     
     # Save and report results
     save_and_report(upscaled_img, final_alpha, output_path, input_file_size, args)

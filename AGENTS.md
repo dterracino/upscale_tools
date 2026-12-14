@@ -1,6 +1,6 @@
 # Development Instructions
 
-These rules apply to every change in this repository. aienhance is a command line tool for enhancing existing images using AI image models.
+These rules apply to every change in this repository. `upscale-tools` is a command-line tool for enhancing existing images using AI image models.
 
 ## General development rules
 
@@ -15,6 +15,7 @@ These rules apply to every change in this repository. aienhance is a command lin
 - Prefer the standard library and focused dependencies. Any new runtime dependency needs a clear, project-specific benefit.
 - Run every Python command through the repository virtual environment: `.venv\Scripts\python.exe` on Windows.
 - Install dependencies into `.venv`; never depend on globally installed packages.
+- Declare package metadata, runtime dependencies, and development dependencies in `pyproject.toml`. The requirements files select the installation profile and PyTorch wheel index.
 
 ## Architecture
 
@@ -30,7 +31,7 @@ These rules apply to every change in this repository. aienhance is a command lin
 ## Static analysis and typing
 
 - Type all public APIs and important data structures.
-- Clear all Pyright errors and warnings introduced or exposed by a change before declaring it complete.
+- Keep `typeCheckingMode = "strict"` in `pyproject.toml` for all maintained runtime code and entry points. Run `.venv\Scripts\python.exe -m pyright` from the repository root and clear every error and warning before declaring a change complete.
 - Fix the underlying type design whenever practical: narrow values, add annotations, improve protocols, or restructure interfaces.
 - Do not use `# type: ignore`, `# pyright: ignore`, blanket suppression, or unsafe casts when a sound typed solution exists.
 - If a suppression is unavoidable, keep it narrow and document the external API or runtime behavior that requires it.

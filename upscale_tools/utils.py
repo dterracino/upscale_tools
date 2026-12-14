@@ -5,13 +5,14 @@ Utility functions for upscaling.
 from typing import Tuple, Optional
 from PIL import Image
 
-from .upscaler import ImageUpscaler, DEPENDENCIES_AVAILABLE, MISSING_PACKAGE
 from .constants import (
+    DEFAULT_REALESRGAN_MODEL,
     ERROR_REALESRGAN_DEPS,
     MEMORY_INTERMEDIATE_MULTIPLIER,
     BYTES_PER_PIXEL_RGB_FP32,
     BYTES_PER_GIB
 )
+from .upscale_session import UpscaleRequest, UpscaleSession
 
 
 def check_dependencies() -> Tuple[bool, str]:
@@ -21,6 +22,8 @@ def check_dependencies() -> Tuple[bool, str]:
     Returns:
         (dependencies_available, error_message)
     """
+    from .upscaler import DEPENDENCIES_AVAILABLE, MISSING_PACKAGE
+
     if DEPENDENCIES_AVAILABLE:
         return True, ""
     
@@ -62,7 +65,7 @@ def estimate_memory_usage(width: int, height: int, scale: int) -> float:
 
 def upscale_image(img: Image.Image, scale: int = 4, 
                  alpha: Optional[Image.Image] = None,
-                 model_name: str = 'RealESRGAN_x4plus',
+                 model_name: str = DEFAULT_REALESRGAN_MODEL,
                  gpu_id: Optional[int] = None) -> Tuple[Image.Image, Optional[Image.Image]]:
     """
     One-shot convenience function to upscale an image.
@@ -88,6 +91,6 @@ def upscale_image(img: Image.Image, scale: int = 4,
         upscaled, _ = upscale_image(img, scale=4)
         upscaled.save('output.png')
     """
-    upscaler = ImageUpscaler(scale=scale, model_name=model_name, gpu_id=gpu_id)
-    upscaler.load_model()
-    return upscaler.upscale(img, alpha)
+    session = UpscaleSession(UpscaleRequest(scale=scale, model_id=model_name, gpu_id=gpu_id))
+    result = session.upscale(img, alpha)
+    return result.image, result.alpha

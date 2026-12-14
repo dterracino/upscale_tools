@@ -5,6 +5,7 @@ Note: These tests use the actual waifu2x-ncnn-vulkan binary for real upscaling t
 """
 
 import unittest
+from unittest.mock import patch
 from unittest.mock import MagicMock, patch
 from PIL import Image
 import numpy as np
@@ -105,6 +106,20 @@ class TestWaifu2xUpscalerLoadModel(unittest.TestCase):
 
 class TestWaifu2xUpscalerUpscale(unittest.TestCase):
     """Test Waifu2xUpscaler.upscale()."""
+
+    def test_tta_is_passed_to_the_executable_at_4x(self):
+        upscaler = Waifu2xUpscaler(scale=4, tta_mode=True)
+        upscaler.load_model()
+        runner = upscaler.upsampler
+        assert runner is not None
+        image = Image.new('RGB', (19, 17), 'red')
+        with patch.object(runner, '_run_command', wraps=runner._run_command) as run:
+            result, alpha = upscaler.upscale(image, Image.new('L', image.size, 125))
+
+        self.assertIn('-x', run.call_args.args[0])
+        self.assertEqual(result.size, (76, 68))
+        assert alpha is not None
+        self.assertEqual(alpha.size, result.size)
     
     def test_upscale_basic(self):
         """Test basic upscaling without alpha channel."""

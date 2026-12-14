@@ -5,7 +5,11 @@ Core ImageUpscaler class for AI-powered upscaling.
 from pathlib import Path
 from typing import Optional, Tuple
 
+import numpy as np
+from PIL import Image
+
 from .constants import (
+    DEFAULT_REALESRGAN_MODEL,
     SUPPORTED_SCALES,
     REALESRGAN_MODELS,
     REALESRGAN_TILE_SIZE,
@@ -14,21 +18,19 @@ from .constants import (
     ERROR_REALESRGAN_DEPS
 )
 
-# Try to import AI upscaling dependencies
+_missing_package = ""
 try:
-    import numpy as np
-    from PIL import Image
     import torch
     from realesrgan import RealESRGANer
     from basicsr.archs.rrdbnet_arch import RRDBNet
-    DEPENDENCIES_AVAILABLE = True
-    MISSING_PACKAGE = ""  # No error
 except ImportError as e:
-    DEPENDENCIES_AVAILABLE = False
-    MISSING_PACKAGE = str(e)
-    # Import PIL separately since it's always needed
-    from PIL import Image
-    import numpy as np
+    _missing_package = str(e)
+    torch = None
+    RealESRGANer = None
+    RRDBNet = None
+
+DEPENDENCIES_AVAILABLE = RealESRGANer is not None
+MISSING_PACKAGE = _missing_package
 
 
 class ImageUpscaler:
@@ -39,7 +41,7 @@ class ImageUpscaler:
     realistic high-resolution details rather than just making pixels bigger.
     """
     
-    def __init__(self, scale: int = 4, model_name: str = 'RealESRGAN_x4plus', gpu_id: Optional[int] = None):
+    def __init__(self, scale: int = 4, model_name: str = DEFAULT_REALESRGAN_MODEL, gpu_id: Optional[int] = None) -> None:
         """
         Initialize the upscaler.
         
@@ -51,7 +53,7 @@ class ImageUpscaler:
                 - 'RealESRGAN_x2plus': 2x upscale for subtle enhancement
             gpu_id: GPU device ID (None = auto-detect, -1 = force CPU)
         """
-        if not DEPENDENCIES_AVAILABLE:
+        if not DEPENDENCIES_AVAILABLE or torch is None:
             raise ImportError(ERROR_REALESRGAN_DEPS.format(error=MISSING_PACKAGE))
         
         # Validate scale parameter
@@ -91,6 +93,8 @@ class ImageUpscaler:
             )
         
         config = REALESRGAN_MODELS[self.model_name]
+        if RRDBNet is None or RealESRGANer is None:
+            raise ImportError(ERROR_REALESRGAN_DEPS.format(error=MISSING_PACKAGE))
         
         # Build the RRDB network with configuration from constants
         model = RRDBNet(
@@ -135,7 +139,7 @@ class ImageUpscaler:
             raise RuntimeError("Model not loaded! Call load_model() first.")
         
         # Convert PIL Image to numpy array (Real-ESRGAN expects this format)
-        img_np = np.array(img)
+        img_np = np.array(img, dtype=np.uint8)
         
         # Ensure RGB format (Real-ESRGAN expects channels in BGR order like OpenCV)
         # But PIL gives us RGB, so we convert
@@ -173,9 +177,11 @@ class ImageUpscaler:
     
     def get_device_info(self) -> str:
         """Get information about the device being used (GPU or CPU)."""
-        if self.device.type == 'cuda':
-            gpu_name = torch.cuda.get_device_name(self.device.index or 0)
-            gpu_memory = torch.cuda.get_device_properties(self.device.index or 0).total_memory / 1e9
+        if self.device.type == 'cuda' and torch is not None:
+            index = self.device.index or 0
+            gpu_name = torch.cuda.get_device_name(index)
+            _, total_bytes = torch.cuda.mem_get_info(index)
+            gpu_memory = total_bytes / 1e9
             return f"GPU: {gpu_name} ({gpu_memory:.1f}GB VRAM)"
         else:
             return "CPU (this will be slow!)"

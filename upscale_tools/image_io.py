@@ -2,9 +2,17 @@
 Image loading and saving utilities with transparency handling.
 """
 
-from typing import Tuple, Optional
+from typing import Tuple, Optional, TypedDict
 from pathlib import Path
 from PIL import Image
+
+
+class ImageInfo(TypedDict):
+    width: int
+    height: int
+    format: str | None
+    mode: str
+    has_transparency: bool
 
 
 def load_image(filepath: str | Path) -> Tuple[Image.Image, Optional[Image.Image], Optional[str]]:
@@ -43,24 +51,15 @@ def load_image(filepath: str | Path) -> Tuple[Image.Image, Optional[Image.Image]
     except Exception as e:
         raise IOError(f"Failed to open image: {e}") from e
     
-    original_format = img.format
-    alpha_channel = None
-    
-    # Check for and preserve alpha channel
-    if img.mode in ('RGBA', 'LA', 'PA'):
-        # Extract alpha channel before converting to RGB
-        alpha_channel = img.getchannel('A')
-        img = img.convert('RGB')
-    elif 'transparency' in img.info:
-        # Handle palette-based transparency
-        img = img.convert('RGBA')
-        alpha_channel = img.getchannel('A')
-        img = img.convert('RGB')
-    else:
-        # No transparency - just convert to RGB
-        img = img.convert('RGB')
-    
-    return img, alpha_channel, original_format
+    with img:
+        original_format = img.format
+        alpha_channel = None
+        if img.mode in ('RGBA', 'LA', 'PA'):
+            alpha_channel = img.getchannel('A')
+        elif 'transparency' in img.info:
+            with img.convert('RGBA') as rgba:
+                alpha_channel = rgba.getchannel('A')
+        return img.convert('RGB'), alpha_channel, original_format
 
 
 def save_image(
@@ -141,7 +140,7 @@ def save_image(
         raise IOError(f"Failed to save image to {filepath}: {e}") from e
 
 
-def get_image_info(filepath: str | Path) -> dict:
+def get_image_info(filepath: str | Path) -> ImageInfo:
     """
     Get basic information about an image file without fully loading it.
     

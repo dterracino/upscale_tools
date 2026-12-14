@@ -1,3 +1,7 @@
-# PowerShell script to run upscale_tools from within the directory
-$env:PYTHONPATH = "C:\Scripts"
-python -m upscale_tools $args
+$upscalePython = Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
+if (!(Test-Path -LiteralPath $upscalePython -PathType Leaf)) {
+    throw 'Create the repository .venv with Python 3.12 before running upscale_tools.'
+}
+
+& $upscalePython (Join-Path $PSScriptRoot 'main.py') @args
+exit $LASTEXITCODE

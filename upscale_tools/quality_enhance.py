@@ -3,27 +3,27 @@ Quality enhancement stage to bolt onto Real-ESRGAN pipelines.
 Provides: preclean (optional), unsharp mask, local contrast (CLAHE), and back-projection.
 Uses OpenCV. Works on BGR numpy arrays.
 """
-from typing import Callable, Optional, Literal, Tuple
+from typing import Literal, Tuple
 import numpy as np
+from numpy.typing import NDArray
 import cv2
+from PIL import Image
 
 Scale = Literal[2, 4, 8]
 ModelChoice = Literal["RealESRGAN_x2plus", "RealESRGAN_x4plus", "RealESRNet_x4plus"]
+type PixelArray = NDArray[np.uint8]
 
-def pil_to_bgr(img_pil):
+def pil_to_bgr(img_pil: Image.Image) -> PixelArray:
     """
     Convert PIL Image to BGR numpy array (3 channels only).
     
     Note: This function converts to RGB first, which strips any alpha channel.
     This is intentional - quality enhancement operations work on color channels only.
     """
-    import numpy as np
-    from PIL import Image
-    arr = np.array(img_pil.convert("RGB"))
-    return cv2.cvtColor(arr, cv2.COLOR_RGB2BGR)
+    arr = np.asarray(img_pil.convert("RGB"), dtype=np.uint8)
+    return np.asarray(cv2.cvtColor(arr, cv2.COLOR_RGB2BGR), dtype=np.uint8)
 
-def bgr_to_pil(img_bgr):
-    from PIL import Image
+def bgr_to_pil(img_bgr: PixelArray) -> Image.Image:
     rgb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
     return Image.fromarray(rgb)
 
@@ -33,20 +33,20 @@ class QualityEnhancer:
       upscaler(img_bgr: np.ndarray, step_scale: int, model_name: str, **kwargs) -> np.ndarray (BGR)
     For this repo we won't call the upscaler here; we run enhancement on the upscaled output.
     """
-    def __init__(self, blockiness_thresh=6.0, lap_var_thresh=100.0):
+    def __init__(self, blockiness_thresh: float = 6.0, lap_var_thresh: float = 100.0) -> None:
         self.blockiness_thresh = blockiness_thresh
         self.lap_var_thresh = lap_var_thresh
 
     def refine_bgr(
         self,
-        hr_bgr: np.ndarray,
-        lr_bgr: np.ndarray,
+        hr_bgr: PixelArray,
+        lr_bgr: PixelArray | None,
         scale: int,
         enable_quality: bool = True,
         quality_strength: int = 60,
         enable_backprojection: bool = True,
         auto_preclean: Literal["auto","on","off"] = "auto"
-    ) -> np.ndarray:
+    ) -> PixelArray:
         """
         Apply quality enhancement to an upscaled image.
         
@@ -74,11 +74,12 @@ class QualityEnhancer:
         # optional pre-clean (HR)
         if self._should_preclean(out, auto_preclean):
             # keep it gentle; bump h to 4–5 only for nasty inputs
-            out = cv2.fastNlMeansDenoisingColored(
-                out, None, h=3, hColor=3, templateWindowSize=7, searchWindowSize=21
+            out = np.asarray(
+                cv2.fastNlMeansDenoisingColored(out, None, h=3, hColor=3, templateWindowSize=7, searchWindowSize=21),
+                dtype=np.uint8,
             )
 
-        s = np.clip(quality_strength, 0, 100) / 100.0
+        s = min(max(quality_strength, 0), 100) / 100.0
 
         # 1) Unsharp mask (small radius, thresholded to avoid halos)
         out = self._unsharp(out, radius=0.6 + 0.8*s, amount=0.12 + 0.28*s, threshold=int(2*s))
@@ -95,7 +96,7 @@ class QualityEnhancer:
         return out
 
     # -------- Internal ops --------
-    def _unsharp(self, img_bgr: np.ndarray, radius: float, amount: float, threshold: int) -> np.ndarray:
+    def _unsharp(self, img_bgr: PixelArray, radius: float, amount: float, threshold: int) -> PixelArray:
         blurred = cv2.GaussianBlur(img_bgr, (0, 0), radius)
         diff = img_bgr.astype(np.int16) - blurred.astype(np.int16)
         mask = (np.max(np.abs(diff), axis=2) > threshold)[..., None]
@@ -104,15 +105,15 @@ class QualityEnhancer:
         out[mask] = sharp[mask]
         return out
 
-    def _clahe_l(self, img_bgr: np.ndarray, clip: float, tiles: Tuple[int,int]) -> np.ndarray:
+    def _clahe_l(self, img_bgr: PixelArray, clip: float, tiles: Tuple[int,int]) -> PixelArray:
         lab = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2LAB)
         l, a, b = cv2.split(lab)
         clahe = cv2.createCLAHE(clipLimit=clip, tileGridSize=tiles)
         l2 = clahe.apply(l)
         lab2 = cv2.merge([l2, a, b])
-        return cv2.cvtColor(lab2, cv2.COLOR_LAB2BGR)
+        return np.asarray(cv2.cvtColor(lab2, cv2.COLOR_LAB2BGR), dtype=np.uint8)
 
-    def _backproj(self, hr_bgr: np.ndarray, lr_bgr: np.ndarray, scale: int, alpha: float, iters: int) -> np.ndarray:
+    def _backproj(self, hr_bgr: PixelArray, lr_bgr: PixelArray, scale: int, alpha: float, iters: int) -> PixelArray:
         out = hr_bgr.astype(np.float32)
         h, w = lr_bgr.shape[:2]
         for _ in range(iters):
@@ -122,7 +123,7 @@ class QualityEnhancer:
             out = np.clip(out + alpha * resid_up, 0, 255)
         return out.astype(np.uint8)
     
-    def _looks_blocky_or_noisy(self, img_bgr):
+    def _looks_blocky_or_noisy(self, img_bgr: PixelArray) -> bool:
         """
         Returns True if the (HR) image likely needs pre-clean.
         Guards tiny images; uses a downscaled preview for huge ones.
@@ -164,10 +165,10 @@ class QualityEnhancer:
         BLOCKY_T = self.blockiness_thresh
         LVAR_T   = self.lap_var_thresh
 
-        return (blockiness > BLOCKY_T) and (lap_var < LVAR_T)
+        return bool((blockiness > BLOCKY_T) and (lap_var < LVAR_T))
 
 
-    def _should_preclean(self, img_bgr, auto_mode: Literal["auto","on","off"]):
+    def _should_preclean(self, img_bgr: PixelArray, auto_mode: Literal["auto","on","off"]) -> bool:
         if auto_mode == "on":
             # log.debug("[quality] pre-clean: forced ON")
             return True

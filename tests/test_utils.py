@@ -28,7 +28,7 @@ class TestCheckDependencies(unittest.TestCase):
     
     def test_dependencies_available(self):
         """Test check_dependencies when all dependencies are available."""
-        with patch('upscale_tools.utils.DEPENDENCIES_AVAILABLE', True):
+        with patch('upscale_tools.upscaler.DEPENDENCIES_AVAILABLE', True):
             available, error_msg = check_dependencies()
             self.assertTrue(available)
             self.assertEqual(error_msg, "")
@@ -36,8 +36,8 @@ class TestCheckDependencies(unittest.TestCase):
     def test_dependencies_missing(self):
         """Test check_dependencies when dependencies are missing."""
         test_error = "No module named 'torch'"
-        with patch('upscale_tools.utils.DEPENDENCIES_AVAILABLE', False), \
-             patch('upscale_tools.utils.MISSING_PACKAGE', test_error):
+        with patch('upscale_tools.upscaler.DEPENDENCIES_AVAILABLE', False), \
+             patch('upscale_tools.upscaler.MISSING_PACKAGE', test_error):
             available, error_msg = check_dependencies()
             self.assertFalse(available)
             self.assertIn("AI upscaling dependencies not installed", error_msg)
@@ -46,15 +46,15 @@ class TestCheckDependencies(unittest.TestCase):
     
     def test_error_message_contains_installation_instructions(self):
         """Test that error message contains helpful installation instructions."""
-        with patch('upscale_tools.utils.DEPENDENCIES_AVAILABLE', False), \
-             patch('upscale_tools.utils.MISSING_PACKAGE', "test error"):
+        with patch('upscale_tools.upscaler.DEPENDENCIES_AVAILABLE', False), \
+             patch('upscale_tools.upscaler.MISSING_PACKAGE', "test error"):
             available, error_msg = check_dependencies()
             self.assertIn("pip install", error_msg)
             self.assertIn("pytorch.org", error_msg)
     
     def test_return_type(self):
         """Test that check_dependencies returns a tuple of (bool, str)."""
-        with patch('upscale_tools.utils.DEPENDENCIES_AVAILABLE', True):
+        with patch('upscale_tools.upscaler.DEPENDENCIES_AVAILABLE', True):
             result = check_dependencies()
             self.assertIsInstance(result, tuple)
             self.assertEqual(len(result), 2)
@@ -149,7 +149,7 @@ class TestUpscaleImage(unittest.TestCase):
         self.test_image = Image.new('RGB', (100, 100), color='red')
         self.test_alpha = Image.new('L', (100, 100), color=128)
     
-    @patch('upscale_tools.utils.ImageUpscaler')
+    @patch('upscale_tools.upscaler.ImageUpscaler')
     def test_basic_upscale(self, mock_upscaler_class):
         """Test basic upscaling without alpha channel."""
         # Create mock upscaler instance
@@ -180,7 +180,7 @@ class TestUpscaleImage(unittest.TestCase):
         self.assertEqual(result_img, upscaled_img)
         self.assertIsNone(result_alpha)
     
-    @patch('upscale_tools.utils.ImageUpscaler')
+    @patch('upscale_tools.upscaler.ImageUpscaler')
     def test_upscale_with_alpha(self, mock_upscaler_class):
         """Test upscaling with alpha channel."""
         mock_upscaler = Mock()
@@ -200,7 +200,7 @@ class TestUpscaleImage(unittest.TestCase):
         self.assertEqual(result_img, upscaled_img)
         self.assertEqual(result_alpha, upscaled_alpha)
     
-    @patch('upscale_tools.utils.ImageUpscaler')
+    @patch('upscale_tools.upscaler.ImageUpscaler')
     def test_scale_2x(self, mock_upscaler_class):
         """Test upscaling with 2x scale factor."""
         mock_upscaler = Mock()
@@ -217,7 +217,7 @@ class TestUpscaleImage(unittest.TestCase):
             gpu_id=None
         )
     
-    @patch('upscale_tools.utils.ImageUpscaler')
+    @patch('upscale_tools.upscaler.ImageUpscaler')
     def test_custom_model_name(self, mock_upscaler_class):
         """Test upscaling with custom model name."""
         mock_upscaler = Mock()
@@ -238,7 +238,7 @@ class TestUpscaleImage(unittest.TestCase):
             gpu_id=None
         )
     
-    @patch('upscale_tools.utils.ImageUpscaler')
+    @patch('upscale_tools.upscaler.ImageUpscaler')
     def test_custom_gpu_id(self, mock_upscaler_class):
         """Test upscaling with custom GPU ID."""
         mock_upscaler = Mock()
@@ -256,7 +256,7 @@ class TestUpscaleImage(unittest.TestCase):
             gpu_id=0
         )
     
-    @patch('upscale_tools.utils.ImageUpscaler')
+    @patch('upscale_tools.upscaler.ImageUpscaler')
     def test_cpu_mode(self, mock_upscaler_class):
         """Test upscaling with CPU mode (gpu_id=-1)."""
         mock_upscaler = Mock()
@@ -273,7 +273,7 @@ class TestUpscaleImage(unittest.TestCase):
             gpu_id=-1
         )
     
-    @patch('upscale_tools.utils.ImageUpscaler')
+    @patch('upscale_tools.upscaler.ImageUpscaler')
     def test_all_parameters(self, mock_upscaler_class):
         """Test upscaling with all parameters specified."""
         mock_upscaler = Mock()
@@ -302,7 +302,7 @@ class TestUpscaleImage(unittest.TestCase):
         self.assertEqual(result_img, upscaled_img)
         self.assertEqual(result_alpha, upscaled_alpha)
     
-    @patch('upscale_tools.utils.ImageUpscaler')
+    @patch('upscale_tools.upscaler.ImageUpscaler')
     def test_return_type(self, mock_upscaler_class):
         """Test that upscale_image returns a tuple of (Image, Optional[Image])."""
         mock_upscaler = Mock()

@@ -37,9 +37,13 @@ Usage as CLI:
 __version__ = '1.0.0'
 __author__ = 'Hueforge Optimizer Team'
 
-from .upscaler import ImageUpscaler
-from .waifu2x_upscaler import Waifu2xUpscaler
-from .bg_remove import BackgroundRemover, remove_background
+from importlib import import_module
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .upscaler import ImageUpscaler
+    from .waifu2x_upscaler import Waifu2xUpscaler
+    from .bg_remove import BackgroundRemover, remove_background
 from .image_io import load_image, save_image, get_image_info
 from .utils import (
     check_dependencies,
@@ -59,3 +63,21 @@ __all__ = [
     'check_dependencies',
     'estimate_memory_usage',
 ]
+
+_BACKEND_EXPORTS = {
+    'ImageUpscaler': '.upscaler',
+    'Waifu2xUpscaler': '.waifu2x_upscaler',
+    'BackgroundRemover': '.bg_remove',
+    'remove_background': '.bg_remove',
+}
+
+
+def __getattr__(name: str) -> object:
+    module = _BACKEND_EXPORTS.get(name)
+    if module is None:
+        raise AttributeError(f'module {__name__!r} has no attribute {name!r}')
+    return getattr(import_module(module, __name__), name)
+
+
+def __dir__() -> list[str]:
+    return sorted(set(globals()) | _BACKEND_EXPORTS.keys())

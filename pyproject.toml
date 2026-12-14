@@ -1,0 +1,55 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "upscale-tools"
+dynamic = ["version"]
+description = "AI image upscaling and background removal"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "numpy>=1.21,<2",
+    "Pillow>=9",
+    "rich>=13",
+]
+
+[project.optional-dependencies]
+backends = [
+    "basicsr @ git+https://github.com/XPixelGroup/BasicSR.git@8d56e3a045f9fb3e1d8872f92ee4a4f07f886b0a",
+    "realesrgan>=0.3.0",
+    "facexlib>=0.3.0",
+    "waifu2x-python==2.0.4",
+    "opencv-python>=4.9",
+    "scikit-learn>=1",
+]
+cpu = ["torch==2.11.0+cpu", "torchvision==0.26.0+cpu", "rembg[cpu]>=2.0.0"]
+gpu = ["torch==2.11.0+cu128", "torchvision==0.26.0+cu128", "rembg[gpu]>=2.0.0", "cython>=0.29"]
+dev = ["build>=1.2", "pyright==1.1.414"]
+
+[project.scripts]
+upscale-tools = "upscale_tools.cli:main"
+
+[tool.setuptools]
+include-package-data = false
+
+[tool.setuptools.dynamic]
+version = { attr = "upscale_tools.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["upscale_tools"]
+namespaces = false
+
+[tool.setuptools.package-data]
+upscale_tools = [
+    "waifu2x_ncnn_vulkan_binaries/windows/*",
+    "waifu2x_ncnn_vulkan_binaries/windows/models-*/*",
+]
+
+[tool.pyright]
+pythonVersion = "3.12"
+venvPath = "."
+venv = ".venv"
+include = ["upscale_tools", "main.py", "typings"]
+stubPath = "typings"
+typeCheckingMode = "strict"

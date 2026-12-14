@@ -7,7 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Waifu2x now passes `--tta` through to the Vulkan executable.
+- CLI background removal now combines its mask with existing transparency, including transparency resized during upscaling.
+
 ### Changed
+
+- Moved package metadata and dependency profiles to `pyproject.toml`, added the `upscale-tools` command, and enabled strict Pyright for runtime code.
+- The CLI and one-shot Python helper share model selection and inference, and optional ML backends load only when used.
+- CLI diagnostics report native and delivered scale, device, precision, and tiling. The PowerShell launcher uses the repository venv.
+- Pinned the tested Torch/Torchvision pair, BasicSR revision, and Waifu2x wrapper used by the TTA integration.
 
 - **Restructured to standard nested package layout** - Source files moved from project root into `upscale_tools/` subdirectory
   - `python -m upscale_tools` now works correctly from the project root
