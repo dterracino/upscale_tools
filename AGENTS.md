@@ -44,3 +44,44 @@ These rules apply to every change in this repository. aienhance is a command lin
 - Keep and update a Github-style README.md with relevant project information, setup instructions, and usage guidelines.
 - Keep and update a CHANGELOG.md with a record of notable changes, following the Keep a Changelog convention.
 - Keep and update a handoff document that captures the current state, design decisions, and any relevant context for when it becomes necessary to transfer knowledge to another chat agent.
+
+## GPU server access and deployment
+
+- Use the existing Windows OpenSSH server at `192.168.50.69` with the account `dt-abs-r56-rtx3\dterr`. Its hostname is `DT-ABS-R56-RTX3070`, and it has two RTX 3090s with 24 GiB each.
+- Use the existing SSH key at `$env:USERPROFILE\.ssh\ilsa_gpu_server_ed25519` and the trusted host key in `known_hosts`. Keep the private key on the client machine.
+- Deploy to the server's `D:` drive. Use `D:\upscaler-mcp` for this project's code, Python 3.12 venv, model cache, job data, and logs. Recheck free disk space and per-GPU VRAM before staging weights or running inference.
+
+Run this read-only preflight from local PowerShell. The probe uses an encoded command so the remote PowerShell receives the script without local shell interpolation.
+
+```powershell
+$upscaleSshKey = Join-Path $env:USERPROFILE '.ssh\ilsa_gpu_server_ed25519'
+$upscaleSshOptions = @(
+    '-i', $upscaleSshKey,
+    '-o', 'IdentitiesOnly=yes',
+    '-o', 'BatchMode=yes',
+    '-o', 'StrictHostKeyChecking=yes',
+    '-o', 'ConnectTimeout=8',
+    '-l', 'dt-abs-r56-rtx3\dterr',
+    '192.168.50.69'
+)
+$upscaleRemoteProbe = @'
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+hostname
+nvidia-smi --query-gpu=index,name,memory.total,memory.free,driver_version --format=csv
+Get-PSDrive D | Select-Object Name,@{Name='FreeGiB';Expression={[Math]::Round($_.Free / 1GB, 1)}}
+'Upscaler deployment exists: ' + (Test-Path -LiteralPath 'D:\upscaler-mcp')
+'@
+$upscaleEncodedProbe = [Convert]::ToBase64String(
+    [Text.Encoding]::Unicode.GetBytes($upscaleRemoteProbe)
+)
+ssh @upscaleSshOptions "powershell.exe -NoProfile -NonInteractive -EncodedCommand $upscaleEncodedProbe"
+```
+
+For remote MCP testing, reuse `$upscaleSshOptions` and launch the MCP server with the deployed venv's Python and absolute paths. Have the local MCP test client launch `ssh` with these arguments and use its stdin and stdout as the MCP stdio transport. Keep logs on stderr or in a file so stdout carries only MCP protocol messages.
+
+## MCP job lifecycle and validation
+
+- Use submit, status, and result retrieval from the first implementation of any MCP server in this repository intended for Secure MCP Tunnel. The tunnel's 120-second request deadline includes time spent waiting in its queue. [Secure MCP Tunnel limits](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels#limits)
+- Submission validates the request, registers the job, and returns a job ID promptly. A worker runs inference independently of the MCP connection. The status tool reports queued, running, succeeded, or failed, and the result tool retrieves the completed artifact by job ID. Keep job status and completed artifacts available across client reconnects for the configured retention period.
+- Test locally over stdio, then exercise the full submit, poll, and retrieve flow over SSH and stdio on the GPU server. Verify that a client can reconnect and retrieve a completed job, and that a failed job produces a useful status. Set up Secure MCP Tunnel after these checks pass, then verify the same flow from ChatGPT, including a full-resolution image download.
