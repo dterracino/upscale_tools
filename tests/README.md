@@ -6,14 +6,14 @@ This directory contains comprehensive unit tests for the upscale_tools package.
 
 From the repository root, run:
 
-```bash
-python -m unittest discover upscale_tools/tests
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
 Or to run specific test modules:
 
-```bash
-python -m unittest upscale_tools.tests.test_utils -v
+```powershell
+.\.venv\Scripts\python.exe -m unittest tests.test_quality_enhance tests.test_upscale_session -v
 ```
 
 ## Test Coverage
@@ -133,22 +133,16 @@ Provides complete coverage of the `utils.py` module with 21 test cases:
 
 ## Requirements
 
-The tests require:
-
-- Python 3.8+
-- Pillow (PIL)
-- numpy
-
-These are minimal requirements for running the tests. The actual upscaling functionality requires additional dependencies (torch, realesrgan, etc.), but tests use mocks to avoid this requirement.
+Use Python 3.12 and one of the runtime profiles in the [project README](../README.md#installation). Enhancement tests use real OpenCV and NumPy. Waifu2x integration tests use the Vulkan executable and its model files.
 
 ## Test Strategy
 
 Tests use the following strategies:
 
 - **Unit testing**: Each function is tested in isolation
-- **Mocking**: ML dependencies are mocked to avoid requiring heavy packages
+- Some tests stub inference so they can exercise the rest of the pipeline without a model download.
 - **Edge case testing**: Tests cover various input scenarios
 - **Integration testing**: Cross-function behavior is validated
 - **Type checking**: Return types are validated
 
-All tests are designed to run quickly without requiring GPU or ML model downloads.
+The CLI enhancement regression stubs inference and runs the real filtering and image output code.

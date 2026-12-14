@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Fixed `--enhance` crashing after upscaling. The unsharp mask now selects entire RGB pixels.
 - Waifu2x now passes `--tta` through to the Vulkan executable.
 - CLI background removal now combines its mask with existing transparency, including transparency resized during upscaling.
 

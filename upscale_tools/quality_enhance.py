@@ -99,10 +99,10 @@ class QualityEnhancer:
     def _unsharp(self, img_bgr: PixelArray, radius: float, amount: float, threshold: int) -> PixelArray:
         blurred = cv2.GaussianBlur(img_bgr, (0, 0), radius)
         diff = img_bgr.astype(np.int16) - blurred.astype(np.int16)
-        mask = (np.max(np.abs(diff), axis=2) > threshold)[..., None]
+        pixel_mask = np.max(np.abs(diff), axis=2) > threshold
         sharp = cv2.addWeighted(img_bgr, 1 + amount, blurred, -amount, 0)
         out = img_bgr.copy()
-        out[mask] = sharp[mask]
+        out[pixel_mask] = sharp[pixel_mask]
         return out
 
     def _clahe_l(self, img_bgr: PixelArray, clip: float, tiles: Tuple[int,int]) -> PixelArray:

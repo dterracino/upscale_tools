@@ -1,4 +1,4 @@
-"""Regression coverage for shared configuration and CLI transparency."""
+"""Regression coverage for shared configuration and CLI processing."""
 
 import io
 import sys
@@ -45,6 +45,27 @@ class TestUpscaleSession(unittest.TestCase):
 
 
 class TestCliTransparency(unittest.TestCase):
+    @patch('upscale_tools.upscaler.ImageUpscaler')
+    def test_4x_enhancement_saves_processed_colors_and_original_alpha(self, backend_class):
+        with TemporaryDirectory() as workdir:
+            source = Path(workdir) / 'source.png'
+            output = Path(workdir) / 'output.png'
+            Image.new('RGBA', (11, 9), (45, 60, 70, 90)).save(source)
+            size = (44, 36)
+            color = (110, 130, 150)
+            backend_class.return_value.upscale.return_value = (
+                Image.new('RGB', size, color), Image.new('L', size, 90),
+            )
+            args = ['upscale_tools', str(source), '--scale', '4x', '--enhance', '--output', str(output)]
+            with patch.object(sys, 'argv', args), redirect_stdout(io.StringIO()):
+                main()
+
+            with Image.open(output) as result:
+                self.assertEqual(result.size, size)
+                self.assertEqual(result.mode, 'RGBA')
+                self.assertEqual(result.getchannel('A').getextrema(), (90, 90))
+                self.assertNotEqual(result.convert('RGB').getpixel((22, 18)), color)
+
     @patch('upscale_tools.upscaler.ImageUpscaler')
     @patch('upscale_tools.bg_remove.rembg_remove')
     @patch('upscale_tools.bg_remove.new_session')

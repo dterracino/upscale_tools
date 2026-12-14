@@ -12,6 +12,8 @@ Validation included 215 unit tests, Pyright with zero findings in `upscale_tools
 
 `pyproject.toml` is the authoritative package and dependency configuration. The legacy requirements commands remain editable-install entry points for the CPU and CUDA profiles, with each supplying the matching PyTorch index. Use `.venv\Scripts\python.exe -m pyright` for strict checking of the runtime package, launcher, and local third-party declarations. Update those narrow declarations when changing a dependency whose public types they describe. The wheel and source archive built successfully, the wheel included all bundled Waifu2x assets, and the installed CLI ran both engines at 2× against an RGBA image.
 
+Quality enhancement now uses a two-dimensional unsharp mask to select all three color channels per pixel. The previous tests disabled enhancement and installed a global OpenCV mock, which bypassed the failing path. The suite now exercises real OpenCV and includes a 4× CLI regression that checks enhanced colors and preserved alpha with inference stubbed out.
+
 ## Step 2 · Model qualification
 
 Compare the exact 4× NMKD Superscale checkpoint, SwinIR-M real-world 4× and classical 2×, and Real-ESRGAN Anime 6B with the current baselines. Evaluate one optional Spandrel adapter for these checkpoints. Benchmark Kandinsky ImageSR 2.0 on a single 3090 as the first modern generative candidate. Keep VOSR 2.0 as a comparison candidate. Record checkpoint provenance, licenses, visible artifacts, latency, peak VRAM, and safe image sizes before setting defaults.

@@ -259,7 +259,7 @@ Install the `dev` extra after the selected runtime profile, then run strict Pyri
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-Strict Pyright covers `upscale_tools/`, `main.py`, and the narrow third-party declarations under `typings/`. The runtime suite also exercises both upscalers, the shared session, transparency through CLI background removal, image I/O, and quality enhancement. Waifu2x integration tests exercise the Vulkan executable.
+Strict Pyright covers `upscale_tools/`, `main.py`, and the narrow third-party declarations under `typings/`. The runtime suite also exercises both upscalers, the shared session, transparency through CLI background removal, image I/O, and CLI `--enhance` with real OpenCV processing. Waifu2x integration tests exercise the Vulkan executable.
 
 ## Performance Tips
 
