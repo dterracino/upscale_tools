@@ -1,8 +1,8 @@
 # Code Review - upscale_tools
 
-**Date:** 2025-10-13  
-**Reviewer:** Code Review Bot  
-**Repository:** dterracino/upscale_tools  
+**Date:** 2025-10-13
+**Reviewer:** Code Review Bot
+**Repository:** dterracino/upscale_tools
 
 ## Executive Summary
 
@@ -34,7 +34,7 @@ None major - architecture is solid.
 
 #### 2.1 Inconsistent Type Annotations
 
-**Severity:** Minor  
+**Severity:** Minor
 **File:** `image_io.py`, lines 10, 66
 
 ```python
@@ -53,7 +53,7 @@ def load_image(filepath: str | Path) -> Tuple[Image.Image, Optional[Image.Image]
 
 #### 2.2 Stopwatch Import Without Package Context
 
-**Severity:** Minor  
+**Severity:** Minor
 **File:** `cli.py`, line 16
 
 ```python
@@ -72,7 +72,7 @@ from stopwatch import Stopwatch
 
 #### 2.3 Inconsistent String Formatting
 
-**Severity:** Minor  
+**Severity:** Minor
 **Files:** Multiple
 
 The codebase mixes f-strings and format():
@@ -91,7 +91,7 @@ output = Stopwatch.EXIT_TEMPLATE.format(name=self.name, elapsed_time=str(self))
 
 #### 2.4 Magic Numbers in Code
 
-**Severity:** Minor  
+**Severity:** Minor
 **Files:** `utils.py` (line 59), `legacy/upscale_tools.py` (line 227)
 
 ```python
@@ -111,7 +111,7 @@ intermediate_mb = input_mb * INTERMEDIATE_FEATURE_MULTIPLIER
 
 ### 3.1 CRITICAL: Memory Estimation Calculation Error
 
-**Severity:** High  
+**Severity:** High
 **File:** `utils.py`, line 62
 
 ```python
@@ -144,7 +144,7 @@ This eliminates the intermediate `/ 1e6` step and clarifies the units.
 
 ### 3.2 Inconsistent Error Messages
 
-**Severity:** Medium  
+**Severity:** Medium
 **Files:** `legacy/upscale_tools.py` (line 155) vs `upscaler.py` (line 151)
 
 ```python
@@ -163,7 +163,7 @@ This eliminates the intermediate `/ 1e6` step and clarifies the units.
 
 ### 3.3 Missing Input Validation
 
-**Severity:** Medium  
+**Severity:** Medium
 **Files:** `upscaler.py` (line 33), `utils.py` (line 65)
 
 ```python
@@ -186,7 +186,7 @@ def __init__(self, scale: int = 4, ...):
 
 ### 3.4 Potential Division by Zero
 
-**Severity:** Low  
+**Severity:** Low
 **File:** `stopwatch.py`, line 63
 
 ```python
@@ -212,7 +212,7 @@ if not parts: return "0s"
 
 #### 4.1 Incomplete Error Context
 
-**Severity:** Minor  
+**Severity:** Minor
 **File:** `image_io.py`, line 141
 
 ```python
@@ -233,7 +233,7 @@ except (OSError, ValueError, KeyError) as e:
 
 #### 4.2 Silent Failure in show_laps
 
-**Severity:** Minor  
+**Severity:** Minor
 **File:** `stopwatch.py`, line 133
 
 ```python
@@ -268,7 +268,7 @@ if not self._laps:
 
 #### 5.1 Missing Tests
 
-**Severity:** Medium  
+**Severity:** Medium
 **Files:** `upscaler.py`, `image_io.py`
 
 **Missing test coverage:**
@@ -284,10 +284,10 @@ if not self._laps:
 
 #### 5.2 Test Import Error
 
-**Severity:** Low  
+**Severity:** Low
 **File:** Test discovery shows `test_image_io` import error
 
-```
+```text
 test_image_io (unittest.loader._FailedTest.test_image_io) ... ERROR
 ```
 
@@ -310,7 +310,7 @@ test_image_io (unittest.loader._FailedTest.test_image_io) ... ERROR
 
 #### 6.1 Missing Documentation
 
-**Severity:** Minor  
+**Severity:** Minor
 
 **Missing:**
 
@@ -329,14 +329,14 @@ test_image_io (unittest.loader._FailedTest.test_image_io) ... ERROR
 
 #### 6.2 Incomplete Docstring
 
-**Severity:** Minor  
+**Severity:** Minor
 **File:** `stopwatch.py`, line 66
 
 ```python
 def __init__(self, name=None, show_entry=None, show_exit=None):
     """
     Initializes the Stopwatch.
-    
+
     Args:
         name (str, optional): The name of the task being timed. Defaults to None.
         ...
@@ -351,7 +351,7 @@ def __init__(self, name=None, show_entry=None, show_exit=None):
 def __init__(self, name: Optional[str] = None, ...):
     """
     Initializes the Stopwatch.
-    
+
     Args:
         name: The name of the task being timed
         ...
@@ -366,7 +366,7 @@ def __init__(self, name: Optional[str] = None, ...):
 
 #### 7.1 Arbitrary File Path Handling
 
-**Severity:** Low  
+**Severity:** Low
 **File:** `cli.py`, line 85-95
 
 ```python
@@ -384,14 +384,14 @@ output_path = Path(args.output)
 def validate_path(path: Path, must_exist: bool = True) -> Path:
     """Validate file path is safe and accessible."""
     path = path.resolve()  # Resolve to absolute path
-    
+
     if must_exist and not path.exists():
         raise FileNotFoundError(f"File not found: {path}")
-    
+
     # Check for suspicious paths
     if path.is_absolute() and str(path).startswith(('/etc', '/sys', '/proc')):
         raise ValueError(f"Cannot access system directory: {path}")
-    
+
     return path
 ```
 
@@ -399,7 +399,7 @@ def validate_path(path: Path, must_exist: bool = True) -> Path:
 
 #### 7.2 Unsafe Import Error Exposure
 
-**Severity:** Low  
+**Severity:** Low
 **Files:** `upscaler.py` (line 18), `utils.py` (line 27)
 
 ```python
@@ -420,7 +420,7 @@ except ImportError as e:
 
 #### 8.1 Unnecessary Image Copy
 
-**Severity:** Minor  
+**Severity:** Minor
 **File:** `image_io.py`, line 102
 
 ```python
@@ -446,7 +446,7 @@ Wait, the code already checks `if alpha is not None` before copying. This is act
 
 #### 8.2 Multiple Time.perf_counter() Calls
 
-**Severity:** Negligible  
+**Severity:** Negligible
 **File:** `stopwatch.py`, line 169
 
 ```python
@@ -468,7 +468,7 @@ def total_seconds(self):
 
 #### 9.1 Legacy Code Should Be Removed
 
-**Severity:** Medium  
+**Severity:** Medium
 **File:** `legacy/upscale_tools.py`
 
 **Issue:** The entire legacy module duplicates code from the main modules. This creates maintenance burden.
@@ -483,7 +483,7 @@ def total_seconds(self):
 
 #### 9.2 Duplicate Error Message Construction
 
-**Severity:** Minor  
+**Severity:** Minor
 **Files:** `utils.py` (line 21-28) and legacy version
 
 The dependency error message is duplicated.
@@ -509,7 +509,7 @@ Error details: {error}
 
 #### 9.3 Stopwatch Could Be Standalone Package
 
-**Severity:** Low  
+**Severity:** Low
 **File:** `stopwatch.py`
 
 **Issue:** The `Stopwatch` class is generic and useful beyond this project.
@@ -524,7 +524,7 @@ Error details: {error}
 
 #### 9.4 Model Configuration Could Use Dataclass
 
-**Severity:** Minor  
+**Severity:** Minor
 **File:** `upscaler.py`, lines 79-99
 
 ```python
@@ -564,7 +564,7 @@ MODELS = {
 
 ### 10.1 Long Method
 
-**Severity:** Minor  
+**Severity:** Minor
 **File:** `cli.py`, `main()` function (71-187)
 
 The `main()` function is 116 lines long, handling multiple concerns.
@@ -575,10 +575,10 @@ The `main()` function is 116 lines long, handling multiple concerns.
 def main():
     args = parse_args()
     check_dependencies_or_exit()
-    
+
     input_path, output_path = validate_paths(args)
     img, alpha_channel = load_and_validate_image(input_path)
-    
+
     print_processing_info(img, args)
     upscaled_img, upscaled_alpha = perform_upscaling(img, alpha_channel, args)
     save_and_report(upscaled_img, upscaled_alpha, output_path, args)
@@ -588,7 +588,7 @@ def main():
 
 ### 10.2 Feature Envy
 
-**Severity:** Minor  
+**Severity:** Minor
 **File:** `utils.py`, lines 65-95
 
 The `upscale_image()` function is just a thin wrapper around `ImageUpscaler`.
@@ -673,7 +673,7 @@ The `upscale_image()` function is just a thin wrapper around `ImageUpscaler`.
 ## 13. Code Quality Metrics
 
 | Metric | Score | Notes |
-|--------|-------|-------|
+| -------- | ------- | ------- |
 | Architecture | ⭐⭐⭐⭐⭐ | Excellent separation of concerns |
 | Code Style | ⭐⭐⭐⭐ | Mostly consistent, minor issues |
 | Documentation | ⭐⭐⭐⭐ | Good docstrings, needs README |
@@ -777,5 +777,5 @@ The code demonstrates solid Python practices and would benefit from addressing t
 
 ---
 
-**Report Generated:** 2025-10-13  
+**Report Generated:** 2025-10-13
 **Next Review:** Recommended after addressing high-priority issues

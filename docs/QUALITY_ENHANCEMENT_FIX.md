@@ -9,11 +9,13 @@ This document describes the issues found in the quality enhancement integration 
 ### 1. Duplicate `--quality` Argument Definition
 
 **Problem:**
+
 - Line 44 in `cli.py`: `--quality` was defined as a boolean flag (`action='store_true'`) for enabling quality enhancement
 - Line 75-79 in `cli.py`: `--quality` was redefined as an integer type (0-100) for JPEG quality
 - This caused an argparse conflict where the second definition overwrote the first
 
 **Impact:**
+
 - Users couldn't enable quality enhancement properly
 - The boolean flag was lost, replaced by an integer parameter
 - Passing `quality=args.quality` to `save_image()` would pass a boolean instead of the expected JPEG quality integer
@@ -21,10 +23,12 @@ This document describes the issues found in the quality enhancement integration 
 ### 2. Incorrect Stopwatch Import
 
 **Problem:**
+
 - Line 16: `from stopwatch import Stopwatch` (absolute import)
 - The stopwatch module is local to the package, requiring a relative import
 
 **Impact:**
+
 - CLI would fail to run with `ModuleNotFoundError: No module named 'stopwatch'`
 
 ## Solutions Implemented
@@ -32,11 +36,13 @@ This document describes the issues found in the quality enhancement integration 
 ### 1. Renamed Quality Enhancement Arguments
 
 **Changes:**
+
 - `--quality` (boolean) → `--enhance` (boolean)
 - `--quality-strength` → `--enhance-strength`
 - `--quality` (integer) → `--jpeg-quality`
 
 **Rationale:**
+
 - Separates quality enhancement feature from JPEG output quality
 - Makes the CLI more intuitive and self-documenting
 - Eliminates argparse conflict
@@ -44,15 +50,18 @@ This document describes the issues found in the quality enhancement integration 
 ### 2. Fixed Stopwatch Import
 
 **Change:**
+
 - `from stopwatch import Stopwatch` → `from .stopwatch import Stopwatch`
 
 **Rationale:**
+
 - Uses proper relative import for package-local module
 - Ensures CLI can run successfully
 
 ### 3. Updated All References
 
 Updated throughout `cli.py`:
+
 - `args.quality` → `args.enhance` (for enhancement check)
 - `args.quality_strength` → `args.enhance_strength` (for enhancement strength)
 - `quality=args.quality` → `quality=args.jpeg_quality` (in save_image call)
@@ -108,6 +117,7 @@ python -m upscale_tools input.jpg --enhance --enhance-strength 75 --jpeg-quality
 ## Verification
 
 All changes verified with:
+
 - ✅ All 161 unit tests passing
 - ✅ CLI help displays correctly
 - ✅ Python syntax validation passed
@@ -119,7 +129,7 @@ All changes verified with:
 For users upgrading from the broken version:
 
 | Old (Broken) | New (Fixed) |
-|-------------|-------------|
+| ------------- | ------------- |
 | `--quality` (for enhancement) | `--enhance` |
 | `--quality-strength` | `--enhance-strength` |
 | `--quality` (for JPEG) | `--jpeg-quality` |
