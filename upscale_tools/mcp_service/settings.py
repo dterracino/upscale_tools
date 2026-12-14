@@ -81,7 +81,9 @@ class ServiceSettings(_Settings):
     queue_capacity: int = Field(default=16, ge=1)
     max_input_bytes: int = Field(default=20 * 1024 * 1024, ge=1)
     max_input_pixels: int = Field(default=1_000_000, ge=1)
+    max_background_only_input_pixels: Annotated[int, Field(ge=1)] | None = None
     max_output_pixels: int = Field(default=8_000_000, ge=1)
+    model_max_output_pixels: dict[str, Annotated[int, Field(ge=1)]] = Field(default_factory=dict)
     model_max_native_pixels: dict[str, Annotated[int, Field(ge=1)]] = Field(default_factory=dict)
     result_ttl_seconds: int = Field(default=86_400, ge=1)
 
@@ -91,7 +93,7 @@ class ServiceSettings(_Settings):
 
     @model_validator(mode='after')
     def check_models(self) -> Self:
-        if any(model not in MODELS for model in (*self.models, *self.model_max_native_pixels)):
+        if any(model not in MODELS for model in (*self.models, *self.model_max_native_pixels, *self.model_max_output_pixels)):
             raise ValueError('Deployment contains an unknown upscaling model.')
         if any(model not in REMBG_MODELS for model in self.background_models):
             raise ValueError('Deployment contains an unknown background removal model.')
@@ -114,5 +116,10 @@ class ServiceSettings(_Settings):
 
     def input_pixel_limit(self, model_id: str, scale: int) -> int:
         model = MODELS[model_id]
-        native_limit = self.model_max_native_pixels.get(model_id, self.max_output_pixels)
-        return min(self.max_input_pixels, self.max_output_pixels // scale**2, native_limit // model.native_scale**2)
+        output_limit = min(self.max_output_pixels, self.model_max_output_pixels.get(model_id, self.max_output_pixels))
+        native_limit = self.model_max_native_pixels.get(model_id, output_limit)
+        return min(self.max_input_pixels, output_limit // scale**2, native_limit // model.native_scale**2)
+
+    @property
+    def background_only_input_pixel_limit(self) -> int:
+        return min(self.max_input_pixels, self.max_background_only_input_pixels or self.max_input_pixels)

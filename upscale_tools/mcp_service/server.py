@@ -65,6 +65,7 @@ def serve(root: Path, settings: ServiceSettings) -> None:
             'upscale_models': models, 'background_models': list(settings.background_models),
             'formats': ['png', 'webp', 'jpeg'], 'max_input_bytes': settings.max_input_bytes,
             'max_input_pixels': settings.max_input_pixels, 'max_output_pixels': settings.max_output_pixels,
+            'max_background_only_input_pixels': settings.background_only_input_pixel_limit,
             'defaults': {'upscale_model': DEFAULT_REALESRGAN_MODEL if DEFAULT_REALESRGAN_MODEL in settings.models else None,
                          'background_model': DEFAULT_BG_MODEL if DEFAULT_BG_MODEL in settings.background_models else None,
                          'format': 'png', 'enhance_strength': DEFAULT_ENHANCE_STRENGTH,

@@ -140,3 +140,6 @@ upscale_tools/.ipynb_checkpoints/
 
 # Local test files
 /samples/
+
+# Local tunnel credentials
+/tunnel-keys.txt

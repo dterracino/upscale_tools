@@ -13,12 +13,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Rejected MCP images now report their dimensions and the input pixel limit for the selected operation.
+- Rejected MCP image attachments report their HTTPS hostname so operators can configure the source without exposing its download link.
 - Fixed `--enhance` crashing after upscaling. The unsharp mask now selects entire RGB pixels.
 - Waifu2x now passes `--tta` through to the Vulkan executable.
 - CLI background removal now combines its mask with existing transparency, including transparency resized during upscaling.
 
 ### Changed
 
+- MCP deployments can preserve a separate standalone background-removal pixel limit when increasing limits for selected upscalers.
 - Added explicit upscaling modes `--mode cpu`, `--mode gpu`, and `--mode auto`. The default `auto` uses a supported GPU when available and falls back to CPU for Real-ESRGAN and Spandrel. `--gpu-id` now accepts only non-negative device IDs or `auto`.
 - Waifu2x rejects explicit CPU mode and reports a clear error when auto mode finds no Vulkan GPU.
 - Moved package metadata and dependency profiles to `pyproject.toml`, added the `upscale-tools` command, and enabled strict Pyright for runtime code.

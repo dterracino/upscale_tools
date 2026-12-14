@@ -23,7 +23,21 @@ from mcp import Client
 from mcp.client.stdio import StdioServerParameters
 
 from upscale_tools.mcp_service.jobs import Artifact, JobError, JobStore
-from upscale_tools.mcp_service.settings import BackgroundOptions, JobOptions, Operations
+from upscale_tools.mcp_service.settings import BackgroundOptions, JobOptions, Operations, ServiceSettings
+
+
+class TestImageLimits(unittest.TestCase):
+    def test_large_tiled_models_keep_other_model_limits(self):
+        settings = ServiceSettings(
+            max_input_pixels=10_000_000, max_output_pixels=40_000_000, max_background_only_input_pixels=2_000_000,
+            model_max_native_pixels={'RealESRGAN_x2plus': 4_000_000},
+            model_max_output_pixels={'RealESRGAN_x2plus': 8_000_000},
+        )
+        self.assertEqual(settings.input_pixel_limit('swinir-classical-2x', 2), 10_000_000)
+        self.assertEqual(settings.input_pixel_limit('nmkd-superscale-4x', 4), 2_500_000)
+        self.assertEqual(settings.input_pixel_limit('RealESRGAN_x2plus', 2), 1_000_000)
+        self.assertEqual(settings.input_pixel_limit('RealESRGAN_x2plus', 4), 500_000)
+        self.assertEqual(settings.background_only_input_pixel_limit, 2_000_000)
 
 
 class TestDurableQueue(unittest.TestCase):
@@ -72,7 +86,11 @@ class TestStdioContract(unittest.IsolatedAsyncioTestCase):
             fixtures.mkdir()
             fixture = fixtures / 'source.png'
             Image.new('RGB', (16, 12), 'blue').save(fixture)
-            (root / 'config.json').write_text(json.dumps({'fixture_directory': str(fixtures)}), encoding='utf-8-sig')
+            oversized = fixtures / 'oversized.png'
+            Image.new('RGB', (32, 16), 'blue').save(oversized)
+            (root / 'config.json').write_text(json.dumps({
+                'fixture_directory': str(fixtures), 'max_background_only_input_pixels': 256,
+            }), encoding='utf-8-sig')
             command = StdioServerParameters(command=sys.executable, args=['-m', 'upscale_tools.mcp_service', '--root', directory, 'serve'])
             async with Client(command, mode='legacy', read_timeout_seconds=15) as client:
                 with warnings.catch_warnings():
@@ -84,6 +102,19 @@ class TestStdioContract(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(health.structured_content['worker_state'], 'offline')
                 arguments = {'image': {'file_id': 'fixture', 'download_url': fixture.as_uri()},
                              'operations': {'remove_background': {}}, 'idempotency_key': 'test'}
+                rejected = await client.call_tool('submit_image_job', {
+                    **arguments, 'image': {'file_id': 'example', 'download_url': 'https://files.example.test/sensitive?token=secret'},
+                })
+                self.assertTrue(rejected.is_error)
+                self.assertIn('Attachment hostname: files.example.test.', repr(rejected.content))
+                self.assertNotIn('sensitive?token=secret', repr(rejected.content))
+                rejected_size = await client.call_tool('submit_image_job', {
+                    **arguments, 'image': {'file_id': 'oversized', 'download_url': oversized.as_uri()},
+                })
+                self.assertTrue(rejected_size.is_error)
+                message = rejected_size.content[0].text
+                self.assertIn('32 × 16 (512 pixels)', message)
+                self.assertIn('256 input pixels', message)
                 queued = await client.call_tool('submit_image_job', arguments)
                 self.assertFalse(queued.is_error, queued)
                 job_id = queued.structured_content['job_id']

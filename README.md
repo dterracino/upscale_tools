@@ -262,6 +262,8 @@ Install the optional MCP extra into the repository environment after selecting t
 
 The client normally launches `serve` itself as a stdio subprocess. Use `config.json` inside the state directory to set the owner, enabled models, queue and pixel limits, and approved HTTPS `attachment_origins`. For local and SSH acceptance tests, set `fixture_directory` to a dedicated fixture folder and submit its files as `file:` URIs. Leave fixture access unset for live operation. Use `UPSCALE_TOOLS_MODEL_CACHE` and `U2NET_HOME` to point to pre-staged model caches.
 
+Use `model_max_native_pixels` and `model_max_output_pixels` to set working-resolution and delivered-resolution limits per upscale model. Use `max_background_only_input_pixels` to keep a separate input limit for standalone background removal. The `get_image_capabilities` tool reports the effective input limit for each model and scale.
+
 Each state directory is for a private, trusted operator deployment. The configured owner comes from the server configuration. For access by distinct operators, use separate state directories or add a transport with trusted per-user identity before sharing the deployment. See the [MCP plan](docs/MCP_PLAN.md) for request options, the job lifecycle, and the local, SSH, and ChatGPT verification sequence.
 
 On the GPU server, use `D:\upscaler-mcp\state` for live jobs. Start one worker per RTX 3090 with `--gpu-id 0` and `--gpu-id 1`, sharing the state and model caches. The workers take separate jobs from the same queue. Each upscaling job uses its assigned GPU.
