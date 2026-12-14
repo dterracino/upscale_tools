@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added optional Spandrel support for native 4× NMKD Superscale, 4× real-world SwinIR-M, 2× classical SwinIR-M, and 4× Real-ESRGAN Anime 6B. The adapter verifies checkpoint hashes and tiles inference to limit memory use.
 - **Waifu2x upscaler support** - New alternative upscaling engine alongside Real-ESRGAN
   - Created `waifu2x_upscaler.py` with `Waifu2xUpscaler` class
   - Integrates with `waifu2x-python` wrapper for `waifu2x-ncnn-vulkan` executable

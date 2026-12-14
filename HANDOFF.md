@@ -16,7 +16,13 @@ Quality enhancement now uses a two-dimensional unsharp mask to select all three 
 
 ## Step 2 · Model qualification
 
-Compare the exact 4× NMKD Superscale checkpoint, SwinIR-M real-world 4× and classical 2×, and Real-ESRGAN Anime 6B with the current baselines. Evaluate one optional Spandrel adapter for these checkpoints. Benchmark Kandinsky ImageSR 2.0 on a single 3090 as the first modern generative candidate. Keep VOSR 2.0 as a comparison candidate. Record checkpoint provenance, licenses, visible artifacts, latency, peak VRAM, and safe image sizes before setting defaults.
+The optional Spandrel adapter supports native 4× NMKD Superscale, SwinIR-M real-world 4× and classical 2×, and Real-ESRGAN Anime 6B. It owns RGB inference and stitches tile cores with 32 pixels of context per side. The registry owns each checkpoint's URL, expected SHA-256, and scale. The cache checks hashes before loading and installs completed downloads atomically.
+
+The December 14 local comparison used only `nude.png` (500 × 889) on the RTX 3080 Ti Laptop GPU, with enhancement disabled. Outputs and timings are in `.cache/model-comparison/20261214-134459/`. The four added models produced exact native dimensions and peaked at 0.97–1.22 GiB of PyTorch-allocated CUDA memory. A fresh-cache SwinIR classical CLI run downloaded and verified its checkpoint and produced a PNG byte-identical to the session run. This is one input size and does not establish model quality rankings or maximum safe dimensions.
+
+Checkpoint sources are linked in the README. OpenModelDB lists NMKD Superscale under WTFPL, and the mirror matched its published hash. SwinIR and Real-ESRGAN Anime 6B use their authors' release files. Benchmark Kandinsky ImageSR 2.0 on a single 3090 during server qualification. Keep VOSR 2.0 as a comparison candidate.
+
+For the same input, whole-image inference on NMKD and the two SwinIR checkpoints allocated 4.50–5.68 GiB of CUDA memory. In bands around tile boundaries, 99% of absolute color-channel differences between tiled and whole-image output were at most 2 levels on an 8-bit scale. The raw comparison is saved as `tile-comparison.json` alongside the output files.
 
 ## Step 3 · MCP
 

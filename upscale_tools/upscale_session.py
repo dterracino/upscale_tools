@@ -57,6 +57,13 @@ class UpscaleSession:
                 scale=request.scale, noise=request.noise, tta_mode=request.tta,
                 gpu_id=0 if request.gpu_id is None else request.gpu_id,
             )
+        elif self.model.engine == 'spandrel':
+            try:
+                from .spandrel_upscaler import SpandrelUpscaler
+            except ImportError as error:
+                raise ImportError('Install the optional backend with pip install -e ".[spandrel]".') from error
+
+            self._backend = SpandrelUpscaler(self.model, request.gpu_id)
         else:
             raise ValueError(f'Unknown upscaling engine: {self.model.engine}')
         self._loaded = False

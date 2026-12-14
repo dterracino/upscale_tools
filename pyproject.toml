@@ -25,6 +25,7 @@ backends = [
 ]
 cpu = ["torch==2.11.0+cpu", "torchvision==0.26.0+cpu", "rembg[cpu]>=2.0.0"]
 gpu = ["torch==2.11.0+cu128", "torchvision==0.26.0+cu128", "rembg[gpu]>=2.0.0", "cython>=0.29"]
+spandrel = ["spandrel==0.4.2"]
 dev = ["build>=1.2", "pyright==1.1.414"]
 
 [project.scripts]

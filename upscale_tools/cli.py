@@ -50,6 +50,10 @@ Examples:
   %(prog)s image.jpg --upscaler waifu2x --scale 2x
   %(prog)s anime.png --upscaler waifu2x --scale 4x --noise 2
   %(prog)s image.png --upscaler waifu2x --scale 2x --tta --gpu-id 0
+
+  # Checkpoint-based upscalers
+  %(prog)s image.png --upscaler spandrel --model nmkd-superscale-4x --scale 4x
+  %(prog)s image.png --upscaler spandrel --model swinir-classical-2x --scale 2x
   
   # Background removal
   %(prog)s image.jpg --remove-bg
@@ -85,13 +89,12 @@ Examples:
     parser.add_argument('--scale',
                        choices=[f'{scale}x' for scale in scales],
                        default=None,
-                       help='Upscaling factor (optional if only removing background). Both engines support 2x and 4x')
+                       help='Upscaling factor supported by the selected model (optional for background removal)')
     
-    # Real-ESRGAN specific options
+    # Checkpoint selection for Real-ESRGAN and Spandrel
     parser.add_argument('--model', 
-                       choices=[model.model_id for model in MODELS.values() if model.engine == 'realesrgan'],
-                       default=DEFAULT_MODELS['realesrgan'],
-                       help='[Real-ESRGAN] Which model to use (default: RealESRGAN_x4plus)')
+                       choices=[model.model_id for model in MODELS.values() if model.engine != 'waifu2x'],
+                       help='Checkpoint for the selected engine (defaults: RealESRGAN_x4plus or swinir-real-4x)')
     
     # Waifu2x specific options
     parser.add_argument('--noise',
@@ -210,7 +213,7 @@ def print_header(upscaler: str, args: argparse.Namespace) -> None:
     
     operations: list[str] = []
     if args.scale:
-        engine_name = "Real-ESRGAN" if upscaler == 'realesrgan' else "Waifu2x"
+        engine_name = {'realesrgan': 'Real-ESRGAN', 'waifu2x': 'Waifu2x', 'spandrel': 'Spandrel'}[upscaler]
         operations.append(f"Upscaling ({engine_name})")
     if args.remove_bg:
         operations.append("Background Removal")
@@ -543,7 +546,7 @@ def main() -> None:
             request = UpscaleRequest(
                 scale=scale_factor,
                 engine=args.upscaler,
-                model_id=args.model if args.upscaler == 'realesrgan' else None,
+                model_id=args.model if args.upscaler != 'waifu2x' else None,
                 gpu_id=args.gpu_id,
                 noise=args.noise,
                 tta=args.tta,

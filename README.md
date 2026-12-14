@@ -4,9 +4,10 @@ AI-powered image upscaling and background removal using Real-ESRGAN, Waifu2x, an
 
 ## Features
 
-- **Two Upscaling Engines:**
+- **Upscaling engines**
   - **Real-ESRGAN**: Best for photographs and general-purpose upscaling (2x, 4x)
   - **Waifu2x**: Originally designed for anime/illustrations, also works on photos (2x, 4x)
+  - **Spandrel**: Optional NMKD Superscale, SwinIR, and Real-ESRGAN Anime 6B checkpoints
   
 - **AI Background Removal**: Remove backgrounds from images using advanced deep learning models
   - 7 specialized models (general, human, cloth, anime, etc.)
@@ -46,6 +47,22 @@ py -3.12 -m venv .venv
 Real-ESRGAN uses PyTorch and Waifu2x uses Vulkan. Waifu2x automatically uses the bundled Windows executable under `upscale_tools/waifu2x_ncnn_vulkan_binaries/windows/`. For other platforms, install `waifu2x-ncnn-vulkan` with its matching model files and make the executable available to `waifu2x-python`. Both engines offer CPU mode via `--gpu-id -1`. Waifu2x CPU mode may fail on some systems. [Waifu2x Vulkan releases](https://github.com/nihui/waifu2x-ncnn-vulkan/releases)
 
 ## Usage
+
+### Optional Spandrel checkpoints
+
+Install the extra after setting up the CPU or GPU runtime profile.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -e '.[spandrel]'
+.\run.ps1 image.png --upscaler spandrel --model nmkd-superscale-4x --scale 4x -o nmkd.png
+.\run.ps1 image.png --upscaler spandrel --model swinir-real-4x --scale 4x -o swinir-real.png
+.\run.ps1 image.png --upscaler spandrel --model swinir-classical-2x --scale 2x -o swinir-classical.png
+.\run.ps1 image.png --upscaler spandrel --model RealESRGAN_x4plus_anime_6B --scale 4x -o anime.png
+```
+
+These checkpoints run at their listed native scales. Spandrel defaults to `swinir-real-4x` when no model is specified. It runs in FP32 with 256-pixel tiles and 32 pixels of extra context around each tile. The package checks each checkpoint's SHA-256 before loading. The cache is `~/.cache/upscale-tools` by default or the directory set in `UPSCALE_TOOLS_MODEL_CACHE`.
+
+NMKD uses the OpenModelDB checkpoint hash to verify its mirror. SwinIR and Anime 6B use their authors' release artifacts. [NMKD checkpoint metadata](https://openmodeldb.info/models/4x-NMKD-Superscale) · [SwinIR release](https://github.com/JingyunLiang/SwinIR/releases/tag/v0.0) · [Anime 6B release](https://github.com/xinntao/Real-ESRGAN/releases/tag/v0.2.2.4)
 
 ### Command Line
 
