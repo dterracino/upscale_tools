@@ -12,6 +12,7 @@ from typing import Tuple
 from PIL import Image
 
 from .image_io import load_image, save_image
+from .image_operations import enhance_image, remove_background_pixels
 from .model_registry import DEFAULT_MODELS, MODELS
 from .upscale_session import UpscaleRequest, UpscaleSession
 from .stopwatch import Stopwatch
@@ -362,32 +363,7 @@ def apply_quality_enhancement(
     
     print(f"\n✨ Applying quality enhancement (strength={args.enhance_strength})...")
     
-    from .quality_enhance import QualityEnhancer, pil_to_bgr, bgr_to_pil
-    qe = QualityEnhancer()
-    
-    # NOTE: Quality enhancement only processes RGB channels, not alpha.
-    # This is correct because:
-    # 1. Alpha represents transparency, not image quality/detail
-    # 2. Enhancement operations (unsharp, CLAHE, back-projection) are designed
-    #    for color/detail enhancement, not transparency
-    # 3. The alpha channel was already upscaled using Lanczos interpolation,
-    #    which is appropriate for transparency data
-    # 4. Processing alpha with these operations could introduce unwanted artifacts
-    
-    # Convert PIL -> BGR (numpy)
-    lr_bgr = pil_to_bgr(original_img)           # Original low-res RGB (no alpha)
-    hr_bgr = pil_to_bgr(upscaled_img)          # Upscaled RGB (no alpha)
-    
-    hr_refined = qe.refine_bgr(
-        hr_bgr, lr_bgr, scale_factor,
-        enable_quality=True,
-        quality_strength=args.enhance_strength,
-        enable_backprojection=args.backproj,
-        auto_preclean="auto"
-    )
-    
-    # Convert back to PIL
-    enhanced_img = bgr_to_pil(hr_refined)
+    enhanced_img = enhance_image(upscaled_img, original_img, scale_factor, args.enhance_strength, args.backproj)
     print(f"   ✓ Quality enhancement complete")
     sw.lap("Quality enhancement")
     
@@ -434,18 +410,11 @@ def perform_background_removal(
         bg_remover.load_model()
         print(f"   ✓ Model loaded")
         
-        # Remove background
-        if alpha is not None:
-            img = img.copy()
-            img.putalpha(alpha)
-        result_rgba, alpha_mask = bg_remover.remove_background(img)
+        result_rgb, alpha_mask = remove_background_pixels(bg_remover, img, alpha)
         print(f"   ✓ Background removed")
         sw.lap("Background removal")
-        
-        # Extract RGB and alpha separately
-        result_rgb = result_rgba.convert('RGB')
         return result_rgb, alpha_mask
-        
+
     except (ImportError, RuntimeError, ValueError) as e:
         print(f"\n❌ Background removal failed: {e}", file=sys.stderr)
         sys.exit(1)

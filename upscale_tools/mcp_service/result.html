@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Download processed image</title>
+<style>
+  body { color: var(--color-text-primary, #202020); font: 14px system-ui, sans-serif; margin: 12px; }
+  button { font: inherit; cursor: pointer; padding: 7px 12px; }
+  p { margin: 0 0 8px; }
+</style>
+<p id="status" role="status">Waiting for the image result…</p>
+<button id="download" disabled>Download full-resolution image</button>
+<script>
+  const statusLine = document.getElementById('status');
+  const button = document.getElementById('download');
+  const pending = new Map();
+  let sequence = 0;
+  let result;
+  function send(frame) { parent.postMessage({ jsonrpc: '2.0', ...frame }, '*'); }
+  function request(method, params) {
+    return new Promise((resolve, reject) => {
+      const id = ++sequence;
+      const timeout = setTimeout(() => { pending.delete(id); reject(new Error('The host request timed out.')); }, 25000);
+      pending.set(id, { resolve, reject, timeout });
+      send({ id, method, params });
+    });
+  }
+  window.addEventListener('message', ({ source, data }) => {
+    if (source !== parent || data?.jsonrpc !== '2.0') return;
+    if (data.method === 'ui/notifications/tool-result') {
+      result = data.params?.structuredContent;
+      button.disabled = !result?.artifact;
+      statusLine.textContent = result?.artifact
+        ? `${result.artifact.width} × ${result.artifact.height} · ${result.artifact.file_name}`
+        : `Image job: ${result?.status ?? 'unavailable'}`;
+      return;
+    }
+    const call = pending.get(data.id);
+    if (!call) return;
+    clearTimeout(call.timeout);
+    pending.delete(data.id);
+    if (data.error) call.reject(new Error(data.error.message));
+    else call.resolve(data.result);
+  });
+  request('ui/initialize', {
+    protocolVersion: '2026-01-26', appInfo: { name: 'Upscaler result', version: '1.0.0' }, appCapabilities: {}
+  }).then(() => send({ method: 'ui/notifications/initialized' }))
+    .catch(error => { statusLine.textContent = error.message; });
+
+  button.addEventListener('click', async () => {
+    const { artifact, job_id } = result;
+    button.disabled = true;
+    try {
+      const bytes = new Uint8Array(artifact.byte_length);
+      const base64Parts = [];
+      for (let offset = 0; offset < bytes.length;) {
+        statusLine.textContent = `Retrieving image… ${Math.floor(100 * offset / bytes.length)}%`;
+        const chunk = await request('tools/call', { name: 'read_image_chunk', arguments: { job_id, offset } });
+        const encoded = chunk?._meta?.chunk_base64;
+        if (chunk?.isError || !encoded || chunk.structuredContent?.offset !== offset) throw new Error('Image chunk unavailable.');
+        const decoded = atob(encoded);
+        const end = chunk.structuredContent.next_offset;
+        if (end !== offset + decoded.length || end > bytes.length) throw new Error('Invalid image chunk.');
+        for (let i = 0; i < decoded.length; i++) bytes[offset + i] = decoded.charCodeAt(i);
+        offset = end;
+      }
+      const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+      const hex = [...hash].map(value => value.toString(16).padStart(2, '0')).join('');
+      if (hex !== artifact.sha256) throw new Error('The downloaded image failed its checksum.');
+      // Re-encode the combined bytes since each independently encoded chunk may have padding.
+      for (let start = 0; start < bytes.length; start += 24576) {
+        base64Parts.push(btoa(String.fromCharCode(...bytes.subarray(start, start + 24576))));
+      }
+      const uri = `upscaler://jobs/${job_id}/${artifact.file_name}`;
+      const download = await request('ui/download-file', { contents: [{ type: 'resource', resource: {
+        uri, mimeType: artifact.mime_type, blob: base64Parts.join('')
+      } }] });
+      if (download?.isError) throw new Error('The host declined the download.');
+      statusLine.textContent = `Download requested for ${artifact.file_name}.`;
+    } catch (error) {
+      statusLine.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+  new ResizeObserver(() => send({ method: 'ui/notifications/size-changed', params: {
+    height: document.documentElement.getBoundingClientRect().height
+  } })).observe(document.body);
+</script>
+</html>

@@ -250,6 +250,22 @@ Choose the right model for your use case:
 - Try different models if results aren't satisfactory
 - PNG format is automatically used when removing backgrounds
 
+## Private MCP server
+
+Install the optional MCP extra into the repository environment after selecting the image backends. Run the worker and the stdio server with the same private state directory.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -e '.[mcp]'
+.\.venv\Scripts\upscaler-mcp.exe --root .\.cache\mcp worker --mode gpu --gpu-id 0
+.\.venv\Scripts\upscaler-mcp.exe --root .\.cache\mcp serve
+```
+
+The client normally launches `serve` itself as a stdio subprocess. Use `config.json` inside the state directory to set the owner, enabled models, queue and pixel limits, and approved HTTPS `attachment_origins`. For local and SSH acceptance tests, set `fixture_directory` to a dedicated fixture folder and submit its files as `file:` URIs. Leave fixture access unset for live operation. Use `UPSCALE_TOOLS_MODEL_CACHE` and `U2NET_HOME` to point to pre-staged model caches.
+
+Each state directory is for a private, trusted operator deployment. The configured owner comes from the server configuration. For access by distinct operators, use separate state directories or add a transport with trusted per-user identity before sharing the deployment. See the [MCP plan](docs/MCP_PLAN.md) for request options, the job lifecycle, and the local, SSH, and ChatGPT verification sequence.
+
+On the GPU server, use `D:\upscaler-mcp\state` for live jobs. Start one worker per RTX 3090 with `--gpu-id 0` and `--gpu-id 1`, sharing the state and model caches. The workers take separate jobs from the same queue. Each upscaling job uses its assigned GPU.
+
 ## Architecture
 
 Import `ImageUpscaler`, `check_dependencies`, `estimate_memory_usage`, and `upscale_image` directly from `upscale_tools`.
@@ -278,6 +294,8 @@ Install the `dev` extra after the selected runtime profile, then run strict Pyri
 ```
 
 Strict Pyright covers `upscale_tools/`, `main.py`, and the narrow third-party declarations under `typings/`. The runtime suite also exercises both upscalers, the shared session, transparency through CLI background removal, image I/O, and CLI `--enhance` with real OpenCV processing. Waifu2x integration tests exercise the Vulkan executable.
+
+With the MCP extra installed, the suite also exercises legacy `ping`, modern discovery, durable job claims, client reconnect, and byte-exact retrieval of a result above the inline tunnel limit over stdio.
 
 ## Performance Tips
 

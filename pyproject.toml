@@ -26,10 +26,12 @@ backends = [
 cpu = ["torch==2.11.0+cpu", "torchvision==0.26.0+cpu", "rembg[cpu]>=2.0.0"]
 gpu = ["torch==2.11.0+cu128", "torchvision==0.26.0+cu128", "rembg[gpu]>=2.0.0", "cython>=0.29"]
 spandrel = ["spandrel==0.4.2"]
+mcp = ["mcp==2.3.0"]
 dev = ["build>=1.2", "pyright==1.1.414"]
 
 [project.scripts]
 upscale-tools = "upscale_tools.cli:main"
+upscaler-mcp = "upscale_tools.mcp_service.__main__:main"
 
 [tool.setuptools]
 include-package-data = false
@@ -38,7 +40,7 @@ include-package-data = false
 version = { attr = "upscale_tools.__version__" }
 
 [tool.setuptools.packages.find]
-include = ["upscale_tools"]
+include = ["upscale_tools", "upscale_tools.*"]
 namespaces = false
 
 [tool.setuptools.package-data]
@@ -46,6 +48,7 @@ upscale_tools = [
     "waifu2x_ncnn_vulkan_binaries/windows/*",
     "waifu2x_ncnn_vulkan_binaries/windows/models-*/*",
 ]
+"upscale_tools.mcp_service" = ["result.html"]
 
 [tool.pyright]
 pythonVersion = "3.12"

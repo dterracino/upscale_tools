@@ -81,6 +81,8 @@ ssh @upscaleSshOptions "powershell.exe -NoProfile -NonInteractive -EncodedComman
 
 For remote MCP testing, reuse `$upscaleSshOptions` and launch the MCP server with the deployed venv's Python and absolute paths. Have the local MCP test client launch `ssh` with these arguments and use its stdin and stdout as the MCP stdio transport. Keep logs on stderr or in a file so stdout carries only MCP protocol messages.
 
+The tested remote command for MCP stdio is `D:\upscaler-mcp\.venv\Scripts\python.exe -m upscale_tools.mcp_service --root D:\upscaler-mcp\smoke-state serve`. With the Python MCP SDK on Windows, pass the local Windows OpenSSH executable and `env=dict(os.environ)` to `StdioServerParameters` so OpenSSH inherits the environment it uses for authentication. Pass the remote command as a single SSH argument. Use `smoke-state` only for fixture tests and `D:\upscaler-mcp\state` for live jobs.
+
 ## MCP job lifecycle and validation
 
 - Use submit, status, and result retrieval from the first implementation of any MCP server in this repository intended for Secure MCP Tunnel. The tunnel's 120-second request deadline includes time spent waiting in its queue. [Secure MCP Tunnel limits](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels#limits)
