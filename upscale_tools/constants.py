@@ -48,7 +48,7 @@ ERROR_GPU_OOM = """GPU out of memory!
 
 Input size: {width}×{height}
 Try:
-  • Using CPU mode (--gpu-id -1)
+  • Using CPU mode (--mode cpu)
   • Using a smaller scale factor
   • Resizing the input image first
 

@@ -6,7 +6,6 @@ Note: These tests use the actual waifu2x-ncnn-vulkan binary for real upscaling t
 
 import unittest
 from unittest.mock import patch
-from unittest.mock import MagicMock, patch
 from PIL import Image
 import numpy as np
 
@@ -37,9 +36,12 @@ class TestWaifu2xUpscalerInit(unittest.TestCase):
         self.assertEqual(upscaler.noise, 2)
     
     def test_init_cpu_mode(self):
-        """Test initialization with CPU mode."""
-        upscaler = Waifu2xUpscaler(gpu_id=-1)
-        self.assertEqual(upscaler.gpu_id, -1)
+        with self.assertRaisesRegex(ValueError, 'Waifu2x does not support CPU mode'):
+            Waifu2xUpscaler(mode='cpu')
+
+    def test_init_legacy_cpu_selector(self):
+        with self.assertRaisesRegex(ValueError, 'Waifu2x does not support CPU mode'):
+            Waifu2xUpscaler(gpu_id=-1)
     
     def test_init_tta_mode(self):
         """Test initialization with TTA mode enabled."""
@@ -78,6 +80,15 @@ class TestWaifu2xUpscalerInit(unittest.TestCase):
 
 class TestWaifu2xUpscalerLoadModel(unittest.TestCase):
     """Test Waifu2xUpscaler.load_model()."""
+
+    @patch('upscale_tools.waifu2x_upscaler._vulkan_device_available', return_value=False)
+    def test_auto_rejects_cpu_fallback_when_no_vulkan_gpu_exists(self, probe):
+        upscaler = Waifu2xUpscaler(mode='auto')
+        with self.assertRaisesRegex(ValueError, 'No Vulkan GPU is available. Waifu2x does not support CPU mode'):
+            upscaler.load_model()
+
+        probe.assert_called_once()
+        self.assertIsNone(upscaler.upsampler)
     
     def test_load_model(self):
         """Test basic model loading."""
@@ -87,13 +98,14 @@ class TestWaifu2xUpscalerLoadModel(unittest.TestCase):
         # Verify model was loaded
         self.assertIsNotNone(upscaler.upsampler)
     
-    def test_load_model_cpu(self):
-        """Test model loading in CPU mode."""
-        upscaler = Waifu2xUpscaler(gpu_id=-1)
+    @patch('upscale_tools.waifu2x_upscaler._vulkan_device_available', return_value=True)
+    def test_load_model_auto_selects_gpu(self, probe):
+        upscaler = Waifu2xUpscaler(mode='auto')
         upscaler.load_model()
-        
-        # Verify model was loaded (may not work on all systems)
-        self.assertIsNotNone(upscaler.upsampler)
+
+        probe.assert_called_once()
+        assert upscaler.upsampler is not None
+        self.assertEqual(upscaler.upsampler.config.gpu_id, 0)
     
     def test_load_model_tta(self):
         """Test model loading with TTA mode."""
@@ -169,13 +181,5 @@ class TestWaifu2xUpscalerGetDeviceInfo(unittest.TestCase):
         
         self.assertEqual(info, "GPU 0")
     
-    def test_get_device_info_cpu(self):
-        """Test device info for CPU mode."""
-        upscaler = Waifu2xUpscaler(gpu_id=-1)
-        info = upscaler.get_device_info()
-        
-        self.assertEqual(info, "CPU")
-
-
 if __name__ == '__main__':
     unittest.main()

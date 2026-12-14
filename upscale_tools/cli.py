@@ -34,6 +34,18 @@ def format_file_size(bytes_size: int) -> str:
         size /= 1024.0
     return f"{size:.2f} TB"
 
+def _parse_gpu_id(value: str) -> int | None:
+    if value == 'auto':
+        return None
+    try:
+        index = int(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError('GPU ID must be a non-negative integer or auto.') from error
+    if index < 0:
+        raise argparse.ArgumentTypeError('GPU ID must be non-negative. Use --mode cpu for CPU processing.')
+    return index
+
+
 def parse_args() -> argparse.Namespace:
     """Parse command-line arguments."""
     parser = argparse.ArgumentParser(
@@ -121,11 +133,10 @@ Examples:
                        action='store_true',
                        help='[Background Removal] Enable alpha matting for better edges (slower)')
     
-    # GPU options
-    parser.add_argument('--gpu-id', 
-                       type=int,
-                       metavar='ID',
-                       help='GPU device ID to use (-1 for CPU, omit for auto-detect)')
+    parser.add_argument('--mode', choices=('cpu', 'gpu', 'auto'), default='auto',
+                       help='Upscaling device mode (default: auto). Waifu2x requires a Vulkan GPU.')
+    parser.add_argument('--gpu-id', type=_parse_gpu_id, metavar='ID|auto',
+                       help='GPU device ID or auto for the first available GPU (default: auto)')
     
     # Output options
     parser.add_argument('--output', '-o',
@@ -142,7 +153,10 @@ Examples:
                        metavar='Q',
                        help=f'JPEG quality 0-100 (default: {DEFAULT_JPEG_QUALITY})')
     
-    return parser.parse_args()
+    args = parser.parse_args()
+    if args.mode == 'cpu' and args.gpu_id is not None:
+        parser.error('--gpu-id cannot select a device in CPU mode.')
+    return args
 
 
 # =============================================================================#
@@ -292,7 +306,7 @@ def perform_upscaling(
     try:
         session = UpscaleSession(request)
         print(f"   Model: {session.model.label}")
-        print(f"   Device: {session.device}")
+        print(f"   Mode: {request.mode}, GPU selection: {request.gpu_id if request.gpu_id is not None else 'auto'}")
         print(f"   Scale: {request.scale}x output, {session.model.native_scale}x native")
         print(f"   Precision: {session.model.precision}; tiling: {session.model.tiling}")
         if session.model.engine == 'realesrgan':
@@ -302,6 +316,7 @@ def perform_upscaling(
 
         print(f"\n⏳ Loading AI model ({session.model.label})...")
         session.load_model()
+        print(f"   Device: {session.device}")
         print(f"   ✓ Model loaded")
         sw.lap("Model load")
         
@@ -550,6 +565,7 @@ def main() -> None:
                 gpu_id=args.gpu_id,
                 noise=args.noise,
                 tta=args.tta,
+                mode=args.mode,
             )
             upscaled_img, upscaled_alpha = perform_upscaling(request, img, alpha_channel, sw)
             final_alpha = upscaled_alpha

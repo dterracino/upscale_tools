@@ -56,7 +56,7 @@ class TestCliTransparency(unittest.TestCase):
             backend_class.return_value.upscale.return_value = (
                 Image.new('RGB', size, color), Image.new('L', size, 90),
             )
-            args = ['upscale_tools', str(source), '--scale', '4x', '--enhance', '--output', str(output)]
+            args = ['upscale_tools', str(source), '--scale', '4x', '--mode', 'cpu', '--enhance', '--output', str(output)]
             with patch.object(sys, 'argv', args), redirect_stdout(io.StringIO()):
                 main()
 
@@ -82,7 +82,7 @@ class TestCliTransparency(unittest.TestCase):
                     backend_class.return_value.upscale.return_value = (
                         Image.new('RGB', size), Image.new('L', size, 90),
                     )
-                    args = ['upscale_tools', str(source), '--remove-bg', '--output', str(output)]
+                    args = ['upscale_tools', str(source), '--mode', 'cpu', '--remove-bg', '--output', str(output)]
                     if scale == 2:
                         args.extend(('--scale', '2x'))
                     with patch.object(sys, 'argv', args), redirect_stdout(io.StringIO()):

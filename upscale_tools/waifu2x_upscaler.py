@@ -7,6 +7,7 @@ package which wraps the waifu2x-ncnn-vulkan executable.
 """
 
 import os
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -14,6 +15,7 @@ from typing import Optional, Tuple
 
 from PIL import Image
 
+from .device_selection import CPU_DEVICE_ID, ComputeMode, select_gpu_id
 from .constants import (
     SUPPORTED_SCALES,
     WAIFU2X_NOISE_LEVELS,
@@ -42,6 +44,10 @@ except ImportError as e:
 
 WAIFU2X_AVAILABLE = Waifu2x is not None
 WAIFU2X_ERROR = _waifu2x_error
+_CPU_MODE_UNSUPPORTED = (
+    'Waifu2x does not support CPU mode. Use --mode gpu with a Vulkan GPU, '
+    'or choose --upscaler realesrgan --mode cpu for CPU upscaling.'
+)
 
 
 class Waifu2xUpscaler:
@@ -57,8 +63,10 @@ class Waifu2xUpscaler:
         self, 
         scale: int = 2, 
         noise: int = 0,
-        gpu_id: int = 0,
-        tta_mode: bool = False
+        gpu_id: int | None = None,
+        tta_mode: bool = False,
+        *,
+        mode: ComputeMode | None = None,
     ) -> None:
         """
         Initialize the Waifu2x upscaler.
@@ -71,15 +79,17 @@ class Waifu2xUpscaler:
                    1 = low  
                    2 = medium
                    3 = high (most aggressive)
-            gpu_id: GPU device ID to use (0, 1, 2, etc.)
-                   Use -1 for CPU (slower but works everywhere)
+            gpu_id: Vulkan device index. Use None for the default device.
             tta_mode: Test-Time Augmentation mode (slower but higher quality)
                      Processes image 8 times with flips/rotations and averages
+            mode: Device selection policy. Waifu2x requires a Vulkan GPU.
         
         Raises:
             ImportError: If waifu2x-python is not installed
-            ValueError: If scale is invalid
+            ValueError: If a setting is invalid or requests CPU mode
         """
+        if mode == 'cpu' or gpu_id == CPU_DEVICE_ID:
+            raise ValueError(_CPU_MODE_UNSUPPORTED)
         if not WAIFU2X_AVAILABLE:
             raise ImportError(ERROR_WAIFU2X_DEPS.format(error=WAIFU2X_ERROR))
         
@@ -93,7 +103,9 @@ class Waifu2xUpscaler:
         
         self.scale = scale
         self.noise = noise
-        self.gpu_id = gpu_id
+        self._requested_gpu_id = gpu_id
+        self._mode: ComputeMode | None = mode
+        self.gpu_id = 0 if gpu_id is None else gpu_id
         self.tta_mode = tta_mode
         self.upsampler = None
         
@@ -139,10 +151,20 @@ class Waifu2xUpscaler:
         )
         
         # Initialize Waifu2x with executable path
-        self.upsampler = runner(
+        upsampler = runner(
             executable_path=str(self.executable_path) if self.executable_path else None,
             config=config
         )
+        if self._mode is not None:
+            selected = select_gpu_id(
+                self._mode, self._requested_gpu_id,
+                lambda index: _vulkan_device_available(upsampler.executable_path, index), 'Waifu2x Vulkan',
+            )
+            if selected is None:
+                raise ValueError(f'No Vulkan GPU is available. {_CPU_MODE_UNSUPPORTED}')
+            self.gpu_id = selected
+            config.gpu_id = selected
+        self.upsampler = upsampler
     
     def upscale(
         self, 
@@ -191,18 +213,23 @@ class Waifu2xUpscaler:
         lowered = message.lower()
         if 'out of memory' in lowered or 'vkallocatememory' in lowered:
             return RuntimeError(ERROR_GPU_OOM.format(width=size[0], height=size[1], error=message))
-        if self.gpu_id == -1 and ('3221225477' in lowered or 'failed' in lowered):
-            return RuntimeError(f'Waifu2x CPU mode failed. Try GPU mode (--gpu-id 0).\n{message}')
         return RuntimeError(f'Waifu2x processing failed: {message}')
     
     def get_device_info(self) -> str:
-        """
-        Get information about the device being used.
-        
-        Returns:
-            String describing the device (e.g., "GPU 0" or "CPU")
-        """
-        if self.gpu_id == -1:
-            return "CPU"
-        else:
-            return f"GPU {self.gpu_id}"
+        """Return the selected Vulkan GPU index as a display string."""
+        return f'GPU {self.gpu_id}'
+
+
+def _vulkan_device_available(executable_path: str, gpu_id: int) -> bool:
+    # The native executable validates the GPU index even for an empty batch.
+    executable = Path(executable_path).resolve()
+    with tempfile.TemporaryDirectory(prefix='waifu2x-device-') as empty:
+        result = subprocess.run(
+            [str(executable), '-i', empty, '-o', empty, '-g', str(gpu_id), '-j', '1:1:1'],
+            cwd=executable.parent, capture_output=True, encoding='utf-8', errors='replace', timeout=15,
+        )
+    if result.returncode == 0:
+        return True
+    if 'invalid gpu device' in result.stderr.lower():
+        return False
+    raise RuntimeError(f'Could not check Waifu2x Vulkan GPU {gpu_id}: {result.stderr.strip()}')

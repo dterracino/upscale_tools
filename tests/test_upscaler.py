@@ -371,7 +371,7 @@ class TestImageUpscalerUpscale(unittest.TestCase):
         error_msg = str(context.exception)
         self.assertIn("GPU out of memory", error_msg)
         self.assertIn("--scale 2x", error_msg)
-        self.assertIn("--gpu-id -1", error_msg)
+        self.assertIn("--mode cpu", error_msg)
     
     def test_upscale_other_runtime_error(self):
         """Test that other RuntimeErrors are re-raised."""

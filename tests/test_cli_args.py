@@ -15,6 +15,24 @@ from upscale_tools.cli import parse_args
 
 class TestCLIArgumentParsing(unittest.TestCase):
     """Test CLI argument parsing."""
+
+    def test_default_device_and_explicit_auto(self):
+        for options in ([], ['--mode', 'gpu', '--gpu-id', 'auto']):
+            with self.subTest(options=options), patch('sys.argv', ['prog', 'input.jpg', *options]):
+                args = parse_args()
+                self.assertEqual(args.mode, 'gpu' if options else 'auto')
+                self.assertIsNone(args.gpu_id)
+
+    def test_accepts_numeric_gpu_index(self):
+        with patch('sys.argv', ['prog', 'input.jpg', '--mode', 'gpu', '--gpu-id', '1']):
+            args = parse_args()
+            self.assertEqual(args.gpu_id, 1)
+
+    def test_rejects_legacy_negative_id_and_cpu_with_explicit_gpu(self):
+        for options in (['--gpu-id', '-1'], ['--mode', 'cpu', '--gpu-id', '0']):
+            with self.subTest(options=options), patch('sys.argv', ['prog', 'input.jpg', *options]):
+                with self.assertRaises(SystemExit):
+                    parse_args()
     
     def test_enhance_flag_default(self):
         """Test --enhance flag defaults to False."""

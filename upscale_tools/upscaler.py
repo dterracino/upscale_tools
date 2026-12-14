@@ -8,6 +8,7 @@ from typing import Optional, Tuple
 import numpy as np
 from PIL import Image
 
+from .device_selection import CPU_DEVICE_ID
 from .constants import (
     DEFAULT_REALESRGAN_MODEL,
     SUPPORTED_SCALES,
@@ -66,7 +67,7 @@ class ImageUpscaler:
         self.upsampler = None
         
         # Determine device (GPU or CPU)
-        if gpu_id == -1:
+        if gpu_id == CPU_DEVICE_ID:
             self.device = torch.device('cpu')
         elif gpu_id is not None:
             self.device = torch.device(f'cuda:{gpu_id}')
@@ -156,7 +157,7 @@ class ImageUpscaler:
                     "GPU out of memory! Try one of these:\n"
                     "1. Use a smaller upscale (--scale 2x instead of 4x)\n"
                     "2. Resize the image first\n"
-                    "3. Use CPU mode (slower but works): --gpu-id -1"
+                    "3. Use CPU mode (slower but works): --mode cpu"
                 ) from e
             raise
         

@@ -5,6 +5,7 @@ import torch
 from PIL import Image
 from spandrel import ImageModelDescriptor, ModelLoader
 
+from .device_selection import CPU_DEVICE_ID
 from .model_registry import ModelSpec, SPANDREL_TILE_CONTEXT, SPANDREL_TILE_SIZE
 
 
@@ -17,8 +18,8 @@ class SpandrelUpscaler:
         self.spec = spec
         self._checkpoint = spec.checkpoint
         if gpu_id is None:
-            gpu_id = torch.cuda.current_device() if torch.cuda.is_available() else -1
-        self._device = torch.device('cpu' if gpu_id == -1 else f'cuda:{gpu_id}')
+            gpu_id = torch.cuda.current_device() if torch.cuda.is_available() else CPU_DEVICE_ID
+        self._device = torch.device('cpu' if gpu_id == CPU_DEVICE_ID else f'cuda:{gpu_id}')
         self._model: ImageModelDescriptor | None = None
 
     def load_model(self) -> None:

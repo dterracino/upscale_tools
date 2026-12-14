@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Added explicit upscaling modes `--mode cpu`, `--mode gpu`, and `--mode auto`. The default `auto` uses a supported GPU when available and falls back to CPU for Real-ESRGAN and Spandrel. `--gpu-id` now accepts only non-negative device IDs or `auto`.
+- Waifu2x rejects explicit CPU mode and reports a clear error when auto mode finds no Vulkan GPU.
 - Moved package metadata and dependency profiles to `pyproject.toml`, added the `upscale-tools` command, and enabled strict Pyright for runtime code.
 - The CLI and one-shot Python helper share model selection and inference, and optional ML backends load only when used.
 - CLI diagnostics report native and delivered scale, device, precision, and tiling. The PowerShell launcher uses the repository venv.

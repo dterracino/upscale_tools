@@ -5,6 +5,7 @@ from typing import Protocol
 
 from PIL import Image
 
+from .device_selection import CPU_DEVICE_ID, ComputeMode, select_gpu_id
 from .model_registry import ModelSpec, resolve_model
 
 
@@ -16,6 +17,7 @@ class UpscaleRequest:
     gpu_id: int | None = None
     noise: int = 0
     tta: bool = False
+    mode: ComputeMode | None = None
 
 
 @dataclass(frozen=True)
@@ -48,14 +50,15 @@ class UpscaleSession:
             from .upscaler import ImageUpscaler
 
             self._backend = ImageUpscaler(
-                scale=request.scale, model_name=self.model.model_id, gpu_id=request.gpu_id,
+                scale=request.scale, model_name=self.model.model_id, gpu_id=_cuda_gpu_id(request),
             )
         elif self.model.engine == 'waifu2x':
             from .waifu2x_upscaler import Waifu2xUpscaler
 
             self._backend = Waifu2xUpscaler(
                 scale=request.scale, noise=request.noise, tta_mode=request.tta,
-                gpu_id=0 if request.gpu_id is None else request.gpu_id,
+                gpu_id=request.gpu_id,
+                mode=request.mode,
             )
         elif self.model.engine == 'spandrel':
             try:
@@ -63,7 +66,7 @@ class UpscaleSession:
             except ImportError as error:
                 raise ImportError('Install the optional backend with pip install -e ".[spandrel]".') from error
 
-            self._backend = SpandrelUpscaler(self.model, request.gpu_id)
+            self._backend = SpandrelUpscaler(self.model, _cuda_gpu_id(request))
         else:
             raise ValueError(f'Unknown upscaling engine: {self.model.engine}')
         self._loaded = False
@@ -86,3 +89,14 @@ class UpscaleSession:
         if upscaled_alpha is not None and upscaled_alpha.size != expected_size:
             raise RuntimeError(f'{self.model.label} returned alpha at {upscaled_alpha.size}, expected {expected_size}')
         return UpscaleResult(upscaled, upscaled_alpha, self.model, self.request.scale, self.device)
+
+
+def _cuda_gpu_id(request: UpscaleRequest) -> int | None:
+    if request.mode is None:
+        return request.gpu_id
+
+    import torch
+
+    count = 0 if request.mode == 'cpu' or not torch.cuda.is_available() else torch.cuda.device_count()
+    selected = select_gpu_id(request.mode, request.gpu_id, lambda index: index < count, 'CUDA')
+    return CPU_DEVICE_ID if selected is None else selected

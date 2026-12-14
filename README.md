@@ -44,7 +44,7 @@ py -3.12 -m venv .venv
 
 `pyproject.toml` defines the package, runtime extras, and pinned PyTorch/Torchvision pair and BasicSR revision. The existing `requirements.txt` and `requirements-gpu.txt` commands select the same extras and wheel index. The install provides `upscale-tools.exe` in the venv's `Scripts` directory. On Windows, `./run.ps1 image.png --scale 4x` uses the repository venv even when launched from another directory. The `python -m upscale_tools` examples below assume that venv is active.
 
-Real-ESRGAN uses PyTorch and Waifu2x uses Vulkan. Waifu2x automatically uses the bundled Windows executable under `upscale_tools/waifu2x_ncnn_vulkan_binaries/windows/`. For other platforms, install `waifu2x-ncnn-vulkan` with its matching model files and make the executable available to `waifu2x-python`. Both engines offer CPU mode via `--gpu-id -1`. Waifu2x CPU mode may fail on some systems. [Waifu2x Vulkan releases](https://github.com/nihui/waifu2x-ncnn-vulkan/releases)
+Real-ESRGAN and Spandrel use PyTorch. Waifu2x uses Vulkan and automatically uses the bundled Windows executable under `upscale_tools/waifu2x_ncnn_vulkan_binaries/windows/`. For other platforms, install `waifu2x-ncnn-vulkan` with its matching model files and make the executable available to `waifu2x-python`. Select CPU inference with `--mode cpu`. [Waifu2x Vulkan releases](https://github.com/nihui/waifu2x-ncnn-vulkan/releases)
 
 ## Usage
 
@@ -79,7 +79,7 @@ python -m upscale_tools image.png --scale 2x --output upscaled.png
 python -m upscale_tools image.jpg --scale 4x --model RealESRNet_x4plus
 
 # Use CPU instead of GPU
-python -m upscale_tools image.png --scale 4x --gpu-id -1
+python -m upscale_tools image.png --scale 4x --mode cpu
 
 # With quality enhancement
 python -m upscale_tools image.jpg --scale 4x --enhance --enhance-strength 80
@@ -161,9 +161,10 @@ save_image(rgba_img, 'output_upscaled_nobg.png', alpha=final_alpha)
 ### General Options
 
 - `input` - Input image file path (required)
-- `--upscaler {realesrgan,waifu2x}` - Choose upscaling engine (default: realesrgan)
+- `--upscaler {realesrgan,waifu2x,spandrel}` - Choose upscaling engine (default: realesrgan)
 - `--scale {2x,4x}` - Upscaling factor (optional if only removing background)
-- `--gpu-id ID` - GPU device ID (-1 for CPU, omit for auto-detect)
+- `--mode {cpu,gpu,auto}` - Select the upscaling device policy. `cpu` forces CPU inference for Real-ESRGAN and Spandrel. `gpu` requires an available GPU. `auto` is the default and falls back to CPU for Real-ESRGAN and Spandrel when there is no GPU. Waifu2x requires a Vulkan GPU.
+- `--gpu-id ID|auto` - Select a non-negative GPU index or use `auto` for the first GPU visible to the backend. Explicit GPU IDs are incompatible with `--mode cpu`. An unavailable explicit ID is an error when the backend can see other GPUs.
 - `--output PATH` - Output file path (default: adds "_upscaled" suffix)
 - `--format {png,jpg,webp}` - Output format (default: same as input)
 - `--jpeg-quality Q` - JPEG quality 0-100 (default: 95)
@@ -185,7 +186,7 @@ save_image(rgba_img, 'output_upscaled_nobg.png', alpha=final_alpha)
   - `3` - High
 - `--tta` - Enable Test-Time Augmentation (8x slower, higher quality)
 
-**Note**: Waifu2x CPU mode (`--gpu-id -1`) may fail on some systems. Use GPU mode (`--gpu-id 0`) if you encounter errors.
+Waifu2x CPU mode is disabled because the bundled executable can crash. Use `--mode gpu` for Waifu2x on a Vulkan GPU or `--upscaler realesrgan --mode cpu` for CPU upscaling. [Upstream Waifu2x CPU crash](https://github.com/nihui/waifu2x-ncnn-vulkan/pull/252)
 
 ### Background Removal Options
 
@@ -282,7 +283,7 @@ Strict Pyright covers `upscale_tools/`, `main.py`, and the narrow third-party de
 
 1. **Memory.** Real-ESRGAN prints a rough image-memory estimate before processing. Model weights and runtime overhead add to that estimate.
    - Use `--model RealESRGAN_x2plus --scale 2x` to reduce native inference size. The default 4× checkpoint still runs at native 4× before producing a requested 2× image.
-   - Use CPU mode (`--gpu-id -1`) if GPU memory is limited
+   - Use `--mode cpu` if GPU memory is limited
 
 2. **Speed**:
    - GPU is 10-100x faster than CPU

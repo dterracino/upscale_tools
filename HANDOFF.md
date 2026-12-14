@@ -14,6 +14,10 @@ Validation included 215 unit tests, Pyright with zero findings in `upscale_tools
 
 Quality enhancement now uses a two-dimensional unsharp mask to select all three color channels per pixel. The previous tests disabled enhancement and installed a global OpenCV mock, which bypassed the failing path. The suite now exercises real OpenCV and includes a 4× CLI regression that checks enhanced colors and preserved alpha with inference stubbed out.
 
+The CLI passes an explicit `cpu`, `gpu`, or `auto` upscaling mode to `UpscaleSession`. The shared device policy selects a single GPU by index. In auto mode, Real-ESRGAN and Spandrel use the CPU if PyTorch finds no GPU. Waifu2x checks its Vulkan device indexes with an empty native batch and requires a Vulkan GPU. Its adapter rejects both explicit CPU mode and the legacy CPU ID before starting the executable.
+
+Live validation covered explicit CUDA CPU mode, CUDA CPU fallback with devices hidden, explicit GPU selection, Waifu2x Vulkan auto selection, and Spandrel CUDA auto selection. The bundled Waifu2x 20250915 executable crashed in CPU mode when called directly as well as through the CLI. Its CPU crash has an open upstream fix. [Waifu2x PR 252](https://github.com/nihui/waifu2x-ncnn-vulkan/pull/252)
+
 ## Step 2 · Model qualification
 
 The optional Spandrel adapter supports native 4× NMKD Superscale, SwinIR-M real-world 4× and classical 2×, and Real-ESRGAN Anime 6B. It owns RGB inference and stitches tile cores with 32 pixels of context per side. The registry owns each checkpoint's URL, expected SHA-256, and scale. The cache checks hashes before loading and installs completed downloads atomically.
