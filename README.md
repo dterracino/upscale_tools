@@ -264,6 +264,14 @@ The client normally launches `serve` itself as a stdio subprocess. Use `config.j
 
 Use `model_max_native_pixels` and `model_max_output_pixels` to set working-resolution and delivered-resolution limits per upscale model. Use `max_background_only_input_pixels` to keep a separate input limit for standalone background removal. The `get_image_capabilities` tool reports the effective input limit for each model and scale.
 
+To save production artwork, add `output_directory` to the existing `config.json` and reload both the worker and stdio server. Choose an absolute directory writable by the service account, separate from the temporary `files` directory, on a filesystem that supports hard links. For example, on Windows add `"output_directory": "D:/Artwork/Ready"`. Keep the existing attachment origins and model limits in the same configuration.
+
+Submit a `name` such as `This Is Fine` to save the encoded result automatically after processing. Poll `get_image_job_status` and use `get_image_job_result` to read the filename, server-local path, size, hash, and processing settings. Unnamed jobs keep their temporary expiration. Call `save_image_job` with a job ID and a name to persist an existing result without rerunning processing. A failed automatic save leaves the encoded image available for retry until its temporary expiration.
+
+Set `output.preview: true` for a processed PNG at the original input dimensions. If `get_image_job_result` reports `preview_available`, call `get_image_job_preview` with the same job ID for model visual evaluation. It returns a single native MCP image block. Preview PNGs preserve processed alpha and expire with temporary job data. The 7 MiB raw preview limit leaves room for base64 encoding and tunnel metadata. A preview above that limit is unavailable and the production result still completes. [Secure MCP Tunnel limits](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels#limits) · [ChatGPT preview compatibility](docs/Upscaler-MCP-Production-Specification.md#chatgpt-preview-compatibility)
+
+Names allow ordinary spaces and Unicode. Use at most 100 characters and 180 UTF-8 bytes. Paths, device names, trailing spaces or periods, and conflicting image extensions are rejected. A matching extension is accepted and replaced with the encoder's canonical spelling. Existing files get numbered alternatives such as `This Is Fine (2).png`. Repeating a save for the same job and case-insensitive name returns its existing file. Saved artwork has no automatic expiration. See the [production specification](docs/Upscaler-MCP-Production-Specification.md).
+
 Each state directory is for a private, trusted operator deployment. The configured owner comes from the server configuration. For access by distinct operators, use separate state directories or add a transport with trusted per-user identity before sharing the deployment. See the [MCP plan](docs/MCP_PLAN.md) for request options, the job lifecycle, and the local, SSH, and ChatGPT verification sequence.
 
 On the GPU server, use `D:\upscaler-mcp\state` for live jobs. Start one worker per RTX 3090 with `--gpu-id 0` and `--gpu-id 1`, sharing the state and model caches. The workers take separate jobs from the same queue. Each upscaling job uses its assigned GPU.
@@ -297,7 +305,7 @@ Install the `dev` extra after the selected runtime profile, then run strict Pyri
 
 Strict Pyright covers `upscale_tools/`, `main.py`, and the narrow third-party declarations under `typings/`. The runtime suite also exercises both upscalers, the shared session, transparency through CLI background removal, image I/O, and CLI `--enhance` with real OpenCV processing. Waifu2x integration tests exercise the Vulkan executable.
 
-With the MCP extra installed, the suite also exercises legacy `ping`, modern discovery, durable job claims, client reconnect, and byte-exact retrieval of a result above the inline tunnel limit over stdio.
+With the MCP extra installed, the suite also exercises legacy `ping`, modern discovery, client reconnect, durable job claims, and production save integrity, collision handling, recovery, and retention.
 
 ## Performance Tips
 

@@ -15,7 +15,9 @@ from ..image_io import load_image, save_image
 from ..image_operations import enhance_image, remove_background_pixels
 from ..model_registry import MODELS
 from ..upscale_session import UpscaleRequest, UpscaleSession
+from .artifact_persistence import ArtifactPersistence
 from .jobs import Artifact, Job, JobError, JobStore
+from .preview import write_preview
 from .settings import BackgroundOptions, JobOptions, ServiceSettings
 
 _LOG = logging.getLogger(__name__)
@@ -27,6 +29,7 @@ class ImageWorker:
     ) -> None:
         self.store = store
         self.settings = settings
+        self.persistence = ArtifactPersistence(store, settings.output_directory)
         self.mode: ComputeMode = mode
         self.gpu_id = gpu_id
         self.vulkan_gpu_id = vulkan_gpu_id
@@ -40,6 +43,7 @@ class ImageWorker:
     def run(self, *, once: bool = False) -> None:
         try:
             self.store.clean_orphans()
+            self.persistence.recover()
             while True:
                 self.store.heartbeat(self.id, None, self.models)
                 self.store.expire()
@@ -61,9 +65,17 @@ class ImageWorker:
         heartbeat = Thread(target=self._keep_claim, args=(job, stop), daemon=True)
         heartbeat.start()
         try:
-            artifact = self._process(job, staging)
-            self.store.complete(job, staging, artifact, self.settings.result_ttl_seconds)
+            options = JobOptions.model_validate_json(job.options)
+            _LOG.info('Processing image job %s with model %s', job.job_id,
+                      options.operations.upscale.model if options.operations.upscale else None)
+            if job.result is None:
+                artifact = self._process(job, staging)
+                job = self.store.complete(job, staging, artifact, self.settings.result_ttl_seconds)
+            if job.requested_name is not None:
+                self.persistence.save(job, job.requested_name, options.output.format)
+                self.store.finish_save(job)
         except JobError as error:
+            _LOG.warning('Image job %s: %s', job.job_id, error)
             self.store.fail(job, error.code, str(error))
         except Exception as error:
             _LOG.exception('Image job %s failed', job.job_id)
@@ -131,6 +143,12 @@ class ImageWorker:
             digest = hashlib.file_digest(stream, 'sha256').hexdigest()
         if output.format == 'jpeg':
             effective['jpeg_quality'] = output.quality
+        if output.preview:
+            assert job.token is not None
+            try:
+                write_preview(self.store.preview_path(job.job_id, job.token), image, alpha, source.size)
+            except Exception:
+                _LOG.exception('Preview unavailable for image job %s', job.job_id)
         return Artifact(
             file_name=f'result.{output.format}', mime_type=f'image/{output.format}',
             width=image.width, height=image.height, byte_length=target.stat().st_size,

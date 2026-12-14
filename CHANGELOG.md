@@ -9,10 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- Removed the inline preview widget and `show_image_job_preview` after widget rendering exhausted ChatGPT context in live testing. Native previews remain available for model visual evaluation.
+- Removed the MCP image download widget and its private chunk tool. Result calls now return processing and local persistence metadata.
 - Removed the duplicate Real-ESRGAN module from `legacy/`. Use the `upscale_tools` package for its public API.
 
 ### Fixed
 
+- Expose the native preview tool for model visual evaluation when requested.
 - Rejected MCP images now report their dimensions and the input pixel limit for the selected operation.
 - Rejected MCP image attachments report their HTTPS hostname so operators can configure the source without exposing its download link.
 - Fixed `--enhance` crashing after upscaling. The unsharp mask now selects entire RGB pixels.
@@ -38,6 +41,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- MCP submissions can request an original-resolution PNG preview. Retrieve available previews as native MCP image content while the production image retains its selected encoding.
+- MCP image jobs can save named production files to an operator-configured directory. Save a completed temporary job with `save_image_job` without reprocessing it.
 - Added optional `upscaler-mcp` stdio and worker commands with a durable SQLite queue, typed image operations, status polling, and chunked full-resolution downloads.
 - Added optional Spandrel support for native 4× NMKD Superscale, 4× real-world SwinIR-M, 2× classical SwinIR-M, and 4× Real-ESRGAN Anime 6B. The adapter verifies checkpoint hashes and tiles inference to limit memory use.
 - **Waifu2x upscaler support** - New alternative upscaling engine alongside Real-ESRGAN

@@ -55,6 +55,7 @@ class Operations(_Settings):
 class OutputOptions(_Settings):
     format: Literal['png', 'webp', 'jpeg'] = 'png'
     jpeg_quality: Annotated[int, Field(ge=0, le=100)] | None = None
+    preview: bool = False
 
     @model_validator(mode='after')
     def check_quality(self) -> Self:
@@ -74,6 +75,7 @@ class JobOptions(_Settings):
 
 class ServiceSettings(_Settings):
     owner: str = Field(default='local', min_length=1, max_length=100)
+    output_directory: str | None = Field(default=None, min_length=1)
     attachment_origins: tuple[str, ...] = ()
     fixture_directory: str | None = None
     models: tuple[str, ...] = tuple(key for key in MODELS if MODELS[key].engine != 'waifu2x')

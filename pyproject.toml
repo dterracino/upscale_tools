@@ -48,7 +48,6 @@ upscale_tools = [
     "waifu2x_ncnn_vulkan_binaries/windows/*",
     "waifu2x_ncnn_vulkan_binaries/windows/models-*/*",
 ]
-"upscale_tools.mcp_service" = ["result.html"]
 
 [tool.pyright]
 pythonVersion = "3.12"
