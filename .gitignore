@@ -139,5 +139,4 @@ upscale_tools/.pyre/
 upscale_tools/.ipynb_checkpoints/
 
 # Local test files
-*.png
-*.jpg
+/samples/
