@@ -137,3 +137,7 @@ upscale_tools/.hypothesis/
 upscale_tools/.pytype/
 upscale_tools/.pyre/
 upscale_tools/.ipynb_checkpoints/
+
+# Local test files
+*.png
+*.jpg
