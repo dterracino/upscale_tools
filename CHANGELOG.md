@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Preload CUDA DLLs before creating Windows background-removal sessions so ONNX Runtime can use the GPU in a fresh process.
+- Pin the GPU extra to the CUDA 12 build of ONNX Runtime 1.24.4 so background removal can share the PyTorch CUDA 12.8 libraries.
 - Expose the native preview tool for model visual evaluation when requested.
 - Rejected MCP images now report their dimensions and the input pixel limit for the selected operation.
 - Rejected MCP image attachments report their HTTPS hostname so operators can configure the source without exposing its download link.

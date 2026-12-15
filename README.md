@@ -48,7 +48,7 @@ py -3.12 -m venv .venv
 
 Real-ESRGAN and Spandrel use PyTorch. Waifu2x uses Vulkan and automatically uses the bundled Windows executable under `upscale_tools/waifu2x_ncnn_vulkan_binaries/windows/`. For other platforms, install `waifu2x-ncnn-vulkan` with its matching model files and make the executable available to `waifu2x-python`. Select CPU inference with `--mode cpu`. [Waifu2x Vulkan releases](https://github.com/nihui/waifu2x-ncnn-vulkan/releases)
 
-On Windows, background removal preloads the environment's CUDA and cuDNN libraries before opening a session when ONNX Runtime exposes its CUDA provider and preload API. This also covers standalone `--remove-bg` runs. [ONNX Runtime CUDA documentation](https://onnxruntime.ai/docs/execution-providers/CUDA-ExecutionProvider.html#preload-dlls)
+The GPU extra pins ONNX Runtime GPU 1.24.4 to match the PyTorch CUDA 12.8 runtime. On Windows, background removal preloads CUDA and cuDNN before opening its ONNX Runtime session. This also covers standalone `--remove-bg` runs. [ONNX Runtime CUDA requirements](https://onnxruntime.ai/docs/execution-providers/CUDA-ExecutionProvider.html#requirements)
 
 ## Usage
 
