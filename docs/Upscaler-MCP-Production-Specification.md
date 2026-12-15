@@ -2,8 +2,9 @@
 
 ## Implementation specification
 
-**Phase 1:** Persistent local image storage and simplified result delivery  
-**Phase 2:** Configurable production profiles (future enhancement)
+**Phase 1** shipped persistent local storage, metadata results, and opt-in native previews. The [handoff](../HANDOFF.md#persistent-image-production--phase-1) records implementation and validation, and the [documentation index](README.md#open-work) tracks outstanding verification.
+
+**Phase 2** is the deferred design for configurable production profiles.
 
 ## 1. Background and motivation
 
@@ -34,7 +35,7 @@ ChatGPT normally works from the original artwork and production metadata. An opt
 
 Do not implement production profiles, automatic Printify upload, product creation, external object storage, signed URLs, publicly accessible HTTP download endpoints, native-resolution crop retrieval, or new image-processing algorithms in this phase.
 
-Remove the custom result/download widget from the primary workflow. Chunked download machinery is no longer needed for this workflow; inspect existing consumers before removing it. If compatibility requires retaining it temporarily, leave it deprecated and unused by the default result path.
+Phase 1 retired the custom result/download widget and its private chunk tool after checking repository consumers.
 
 ## 3. Intended user workflow
 
@@ -49,23 +50,21 @@ Remove the custom result/download widget from the primary workflow. Chunked down
 
 An alternate workflow permits experimentation with unnamed jobs. The user can subsequently select a successful result and ask ChatGPT to save it permanently under a descriptive name without rerunning GPU processing.
 
-## 4. MCP interface changes
+## 4. MCP interface
 
-Preserve existing tool names and current input/output fields where possible. The examples below describe intended contract additions, not a mandate to replace existing response schemas wholesale. Inspect the repository before implementation and follow its existing conventions, typed schemas, validation framework and error taxonomy.
-
-| Tool | Phase 1 change |
+| Tool | Phase 1 behavior |
 | --- | --- |
-| `get_image_capabilities` | Preserve existing behavior; optionally advertise local persistence support if useful for discovery. |
-| `get_service_status` | Preserve existing behavior. |
-| `submit_image_job` | Add optional `name`. |
-| `get_image_job_status` | Preserve polling contract; expose persistence state if useful. |
-| `get_image_job_result` | Return metadata and persistence information; do not include a widget, image bytes or download URL by default. |
+| `get_image_capabilities` | Return enabled models, operation settings, and deployment limits. |
+| `get_service_status` | Report queue and worker readiness. |
+| `submit_image_job` | Queue processing with an optional `name` for automatic saving. |
+| `get_image_job_status` | Report processing status, polling guidance, and persistence state. |
+| `get_image_job_result` | Return metadata, persistence information, and preview availability. |
 | `get_image_job_preview` | Return native MCP PNG image content for an available opt-in preview. |
-| `save_image_job` | New tool to persist an existing successful job. |
+| `save_image_job` | Persist an existing encoded artifact. |
 
 ### 4.1. `submit_image_job`
 
-Add an optional `name: string | null = null` parameter. It represents a human-readable design name, not a filesystem path. The extension is determined by the actual encoded output format.
+The optional `name` defaults to null and accepts a human-readable design label. The extension is determined by the actual encoded output format.
 
 Example request (the attachment placeholder stands for the existing ChatGPT attachment mechanism):
 
@@ -87,11 +86,11 @@ Example request (the attachment placeholder stands for the existing ChatGPT atta
 
 Named jobs are automatically persisted when processing completes. Unnamed jobs follow the existing temporary retention lifecycle. The initial submission response remains asynchronous and returns the job ID, queue status, and existing polling fields. Do not block submission until GPU processing completes.
 
-Persist the requested name in job metadata so worker restarts do not lose the automatic-save intent. Validate names at submission before expensive processing begins. Preserve the existing idempotency key behavior; include the name in request equivalence checks if appropriate to the existing implementation.
+The requested name is validated before queueing and persisted in job metadata. Idempotent submission compares the input hash, effective job options, and normalized requested name.
 
 ### 4.2. `save_image_job`
 
-Proposed request:
+Example request.
 
 ```json
 {
@@ -104,11 +103,11 @@ The tool must locate an existing completed artifact, validate the requested name
 
 Return the saved artifact metadata, final filename, local path and persistence status. Handle nonexistent, expired, failed and unfinished jobs explicitly. Saving a job whose temporary result has expired is only possible if a durable copy remains available.
 
-Recommended semantics: repeated saves of the same job with the same normalized name return the existing saved artifact when it still exists, rather than generating duplicate files. A different name creates a separate saved copy, not an implicit rename or deletion. Do not add rename/delete tools in Phase 1.
+Repeating a save for the same job and case-insensitive normalized name returns the existing saved artifact when available. A different name creates a separate saved copy.
 
 ### 4.3. `get_image_job_result`
 
-Return structured metadata using the existing result contract as the basis. Retain existing metadata such as effective settings, hash, dimensions and byte length. Add persistence fields; stop returning the embedded download widget and download-tool instructions in the default response.
+The tool returns structured metadata including effective settings, hash, dimensions, byte length, and persistence state.
 
 Example of a named, persisted result (path is illustrative):
 
@@ -120,6 +119,7 @@ Example of a named, persisted result (path is illustrative):
   "error_code": null,
   "error_message": null,
   "poll_after_seconds": null,
+  "preview_available": false,
   "artifact": {
     "name": "This Is Fine",
     "file_name": "This Is Fine.png",
@@ -129,7 +129,7 @@ Example of a named, persisted result (path is illustrative):
     "byte_length": 31815359,
     "sha256": "071783241a5d74ca9b57787278b0bdfff71c72e1a34f29a48daf6e28396538e2",
     "persisted": true,
-    "local_path": "D:\\Upscaler\\Ready\\This Is Fine.png",
+    "local_path": "D:\\upscaler-mcp\\ready\\This Is Fine.png",
     "effective_settings": {
       "operations": {
         "upscale": {
@@ -138,7 +138,8 @@ Example of a named, persisted result (path is illustrative):
         }
       },
       "output": {
-        "format": "png"
+        "format": "png",
+        "preview": false
       },
       "upscaling_device": "GPU: NVIDIA GeForce RTX 3090 (cuda:0)"
     }
@@ -152,7 +153,7 @@ Example of a named, persisted result (path is illustrative):
 }
 ```
 
-For an unnamed temporary job, return `persisted: false`, omit or set `local_path` to null, and preserve the temporary artifact expiration timestamp. Do not expose internal temporary paths unnecessarily. Define `expires_at` clearly: if it currently denotes job-record retention rather than artifact retention, retain its existing meaning and introduce an explicit artifact expiration field instead of silently changing semantics.
+For a temporary result, `persisted` is false, `local_path` is null, and `expires_at` gives the temporary artifact expiration time. A saved result reports null for `expires_at`. Any preview still follows temporary retention.
 
 For saved artifacts, expiration must not imply that the persistent file will be removed. A human-readable `content` message can report that the image was saved, but structured fields are authoritative. Only report a saved file after persistence actually succeeds.
 
@@ -172,14 +173,14 @@ Keep `get_image_job_preview` as a native image response. Reintroduce inline prev
 
 ### 5.1. Configured output directory
 
-Introduce a server-side configuration setting for the persistent output root, for example `UPSCALE_OUTPUT_DIR`. Use the existing configuration mechanism and naming conventions where practical.
+Set the absolute `output_directory` in the service's `config.json`. The operator chooses a writable directory outside temporary job storage. Publication requires same-volume hard links between staging and final files within that destination.
 
-Illustrative layout:
+The GPU server layout is shown below.
 
 ```text
-D:\Upscaler\
-├── Jobs\                 # Existing temporary job storage
-└── Ready\                # Durable production artifacts
+D:\upscaler-mcp\
+├── state\files\          # Temporary job files
+└── ready\                # Durable production artifacts
     ├── This Is Fine.png
     ├── This Is Fine (2).png
     └── ADHD Open Tabs.png
@@ -191,9 +192,9 @@ Ensure the configured directory is writable by the service account. Persistent a
 
 ### 5.2. Shared persistence service
 
-Implement one reusable artifact persistence service, invoked by both automatic named-job completion and `save_image_job`. Follow separation of concerns: the GPU worker processes images, the persistence service stores results, the job repository manages state, and MCP handlers validate requests and expose results.
+Automatic named-job completion and `save_image_job` use the same artifact persistence service. The GPU worker processes images, the persistence service stores results, the job repository manages state, and MCP handlers expose results.
 
-Suggested responsibilities:
+The persistence service handles the following operations.
 
 - Resolve and validate a completed artifact.
 - Normalize its requested output name and choose the extension from the actual output format.
@@ -229,9 +230,9 @@ Keep sufficient durable metadata to resolve saved results by job ID after worker
 
 Preserve the existing queued/running/succeeded/failed lifecycle and polling behavior. A named job should not report successful completion of its entire requested workflow before automatic persistence has finished.
 
-Recommended implementation: track processing and persistence separately. If GPU processing succeeds but persistence fails, retain the temporary output where possible, expose the persistence failure explicitly, and allow `save_image_job` to retry without rerunning GPU processing. If the current API uses only a single terminal status, use a failure status with a distinguishable persistence-stage error and preserve the successful processing artifact. Document the chosen state mapping and ensure retries remain possible.
+If GPU processing succeeds and persistence fails, the job reports failure with a persistence error and retains the encoded output where possible. `save_image_job` can retry with those bytes and restore the job's success state.
 
-Suggested persistence states: `not_requested`, `pending`, `saving`, `saved`, `failed`. These are proposed values; align with existing conventions. Never confuse GPU success with successful file storage.
+Persistence reports `not_requested`, `pending`, `saving`, `saved`, `failed`, or `missing`. The `missing` state means the recorded production file is unavailable or has changed size.
 
 Handle at least the following conditions using the existing error response mechanism:
 
@@ -249,16 +250,9 @@ Handle at least the following conditions using the existing error response mecha
 
 Logs should include job IDs, processing model, persistence outcome, destination and actionable error context. Avoid logging attachment credentials, signed source URLs or secrets. Apply existing MCP authentication/authorization to save and result operations. Do not expand inbound network access.
 
-## 7. Implementation sequence
+## 7. Storage compatibility
 
-1. Inspect current tool schemas, job repository, worker completion path, retention cleanup, artifact representation and result widget implementation.
-2. Introduce the configured persistent output root and shared persistence service.
-3. Add durable name/persistence metadata and the optional submission parameter.
-4. Integrate automatic persistence into the worker completion lifecycle.
-5. Implement `save_image_job` using the same persistence service.
-6. Simplify `get_image_job_result` to metadata-first delivery; remove or deprecate obsolete UI/download behavior as appropriate.
-7. Update documentation, tool descriptions, migration/configuration examples and tests.
-8. Run unit, integration and end-to-end MCP tests; report any compatibility changes or unresolved failures.
+Phase 1 migrates existing SQLite job state in place and uses the `saved_images` journal to recover interrupted publication and preserve metadata after temporary cleanup. Reuse the production artifact and persistence contracts when adding profiles.
 
 ## 8. Acceptance criteria
 
@@ -283,6 +277,8 @@ Logs should include job IDs, processing model, persistence outcome, destination 
 | A17 | Existing capability discovery, status and image operations | Continue to function. |
 | A18 | End-to-end ChatGPT attachment test | Submit actual artwork, poll, retrieve metadata, and verify the named output on the internal server. |
 
+The operator confirmed A18 by matching ChatGPT's result information to the named file in the GPU server's `ready` folder. Separate GPU smoke tests verified saved-file SHA-256.
+
 Use small fixture images and a mocked processor for most automated tests. Run at least one actual GPU integration test using a supported model and scale, such as `nmkd-superscale-4x` at 4×. Do not change existing deployment limits simply to satisfy the tests.
 
 ---
@@ -291,7 +287,7 @@ Use small fixture images and a mocked processor for most automated tests. Run at
 
 ## 9. Concept
 
-Capture this design now for future implementation. Production profiles are named, reusable, server-defined processing recipes that transform approved source artwork into assets suitable for a particular downstream workflow.
+Production profiles are named, reusable, server-defined processing recipes that transform approved source artwork into assets suitable for a particular downstream workflow. Build the reusable profile resolver and validation before adding the first production recipe.
 
 The goal is to let ChatGPT request an outcome such as `printify-tshirt`, rather than repeatedly specifying every model, scale, background, output dimension, color profile and export parameter.
 
@@ -301,7 +297,7 @@ Do not implement this phase as part of the initial persistence change. Avoid cou
 
 | Profile ID | Intended use |
 | --- | --- |
-| `printify-tshirt` | High-resolution apparel artwork with appropriate transparency and print-area sizing. |
+| `printify-tshirt` | First profile. Prepare high-resolution T-shirt artwork with appropriate transparency and print-area sizing, then deliver it to Laurie's agent's drop folder. |
 | `printify-mug` | Artwork sized and positioned for a particular mug print template. |
 | `sticker` | High-resolution artwork with transparency and suitable canvas configuration. |
 | `album-cover` | Square artwork at a configured resolution and color profile. |
@@ -309,7 +305,7 @@ Do not implement this phase as part of the initial persistence change. Avoid cou
 | `photograph` | Upscaling settings suited to photographic detail. |
 | `custom` | Explicit operations without a predefined production recipe; may instead be represented by omitting the profile. |
 
-These IDs and behaviors are examples, not finalized presets. Additional workflows may include suncatcher artwork, HueForge source images, and other Digital Forge assets. Printify product and print-provider requirements vary; do not assume one universal apparel canvas size.
+The T-shirt profile is the initial implementation target. Its exact product, print provider, and canvas dimensions remain to be chosen. The other rows are future examples. Additional workflows may include suncatcher artwork, HueForge source images, and other Digital Forge assets.
 
 ## 11. Profile capabilities
 
@@ -321,13 +317,13 @@ A profile may define some or all of the following:
 - Resizing strategy (fit, fill, crop or no resize), with no unintended distortion or destructive cropping by default.
 - Output format, color space/ICC profile, compression and optional resolution metadata.
 - Minimum effective resolution for a specified physical print size, maximum file size, transparency requirements and other validation rules.
-- Output routing into configured production directories.
+- A server-configured final delivery directory, inherited by profiles that share a downstream workflow.
 
 DPI/PPI metadata alone does not create additional image detail. Validate actual pixel dimensions against physical print size and the requirements of the selected product/template. Preserve transparency when required and avoid automatically removing intentional backgrounds. Color conversion should respect embedded ICC profiles and alpha channels.
 
 ## 12. Profile configuration and discovery
 
-Use a typed, validated server-side configuration or registry. Profiles should have a stable ID, descriptive label, version, and explicit parameters. Keep them separate from the processing implementation so they can be added or changed without introducing a new MCP tool per product.
+Use a typed, validated server-side configuration or registry. Profiles have a stable ID, descriptive label, version, optional parent, and the settings they define or override. Keep the resolver independent of inference and file delivery so it can be tested on its own.
 
 Expose available profiles through `get_image_capabilities` or a dedicated `list_production_profiles` tool. Return enough information for ChatGPT to choose a suitable profile. Validate profile references and operation overrides before queueing.
 
@@ -346,9 +342,16 @@ Example future request:
 }
 ```
 
-Recommended resolution order: server defaults, then profile settings, then explicitly provided permitted overrides. Omitted values must not accidentally override profile settings through schema defaults. Enforce deployment limits and mandatory product constraints after merging. Reject unknown or incompatible overrides instead of silently ignoring them.
+Resolve settings in this order.
 
-Resolve and snapshot the effective profile settings at submission, including profile version, so queued jobs are deterministic even when configuration changes before execution. Record the actual resolved processing parameters and validation results in the artifact metadata.
+1. Start with server defaults.
+2. Apply ancestors in order from the root profile to the selected profile.
+3. Apply the fields explicitly supplied in the job's JSON, restricted to the profile's permitted overrides.
+4. Validate the fully resolved settings against the model, deployment limits, and required product constraints.
+
+Merge nested settings by field so the example request changes only the upscaling model and retains the inherited scale. Preserve the distinction between an omitted field and an explicit value such as `false` or `0`. Define any allowed reset behavior per field. Reject unknown parents, inheritance cycles, unknown keys, and forbidden overrides before queueing.
+
+At submission, persist the profile ID, version, resolved processing settings, and configured delivery destination with the job. The worker uses that snapshot across retries and restarts. Record effective processing settings and validation results in the result metadata.
 
 ## 13. Future processing architecture
 
@@ -370,22 +373,23 @@ The exact stage order and which stages are enabled depend on the profile and mod
 
 Production validation should distinguish blocking errors from warnings. An invalid production asset must not silently enter a Ready folder as if it had passed all checks.
 
+### Final delivery
+
+The T-shirt profile's server-side `delivery_directory` points to the drop folder monitored by Laurie's agent. Keep the normal saved artifact and copy its encoded bytes after production validation and local persistence succeed. The caller can select the profile. The destination path is resolved from the server configuration and is outside the request override schema.
+
+Stage the copy in the destination filesystem and publish the finished file atomically, with a journal that makes delivery retryable without reprocessing or emitting a second file for the same job. Report delivery status separately from the local save so an unavailable drop folder leaves the saved image recoverable. Agree on filename collision handling and how delivery is acknowledged if the watcher moves files out of the folder.
+
+Laurie's agent consumes the completed image and drafts the T-shirt product in Printify and the listing in Etsy. Upscaler owns the validated image and filesystem handoff.
+
 ## 14. Optional future enhancements
 
 - Retain original input files and processing manifests for reproducible reprocessing.
 - Organize artwork by project, collection, design and revision rather than job ID alone.
 - Add job/artifact browsing and reprocessing tools if the catalog grows.
 - Add optional native-resolution crop retrieval for troubleshooting super-resolution quality. A downscaled preview is not necessary for the normal workflow.
-- Add a separate Printify integration service that consumes validated local output, uploads assets, creates draft products, generates mockups, and returns identifiers/status. Keep marketplace-specific authentication, product creation and publication outside the generic upscaler. Do not automatically publish products without a defined authorization workflow.
 
 ## 15. Design constraints and open decisions
 
-The requirements above capture the agreed direction. The following implementation details are recommended defaults or proposals, not facts about the current codebase:
-
-- The exact persistent output path, configuration key and filesystem layout are operator/repository decisions.
-- Numbered collision suffixes, repeated-save idempotency, different-name copy semantics and the persistence-state enum are proposed behaviors to document and test.
-- The existing repository schema, storage engine and retention implementation have not been inspected for this specification. Adapt field additions to preserve compatibility and use migrations if necessary.
-- Whether obsolete download functionality has other consumers is unknown; verify before deletion.
-- Profile definitions, exact Printify templates, model choices, override policy details and validation thresholds are deferred until Phase 2.
+Phase 2 still needs the T-shirt product and print-area template, model choices, override policy, and validation thresholds. Confirm the drop-folder path, access for the worker and watcher, and how the watcher signals receipt or moves delivered files. The first end-to-end profile test should cover inherited settings, one sparse JSON override, atomic delivery, and draft creation by Laurie's agent.
 
 The principal architectural decision is firm: **the internal server owns the full-resolution production artifact; ChatGPT receives metadata and confirmation rather than requiring the artifact to be transferred back.**

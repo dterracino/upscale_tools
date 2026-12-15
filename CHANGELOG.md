@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Documented the single-worker deployment, restart recovery, and the Phase 2 T-shirt profile and drop-folder requirements.
+- Archived the early code review, issue tracker, legacy comparison, and completed enhancement fix. Added a documentation index for current references and open work.
 - MCP deployments can preserve a separate standalone background-removal pixel limit when increasing limits for selected upscalers.
 - Added explicit upscaling modes `--mode cpu`, `--mode gpu`, and `--mode auto`. The default `auto` uses a supported GPU when available and falls back to CPU for Real-ESRGAN and Spandrel. `--gpu-id` now accepts only non-negative device IDs or `auto`.
 - Waifu2x rejects explicit CPU mode and reports a clear error when auto mode finds no Vulkan GPU.
@@ -41,6 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added opt-in CLI JSON sidecars containing effective processing settings, input/output metadata, and stage timings.
 - Added an opt-in public HTTPS attachment policy that supports changing source hostnames, pins validated destination IPs, and audits hostnames without logging signed URLs.
 - MCP submissions can request an original-resolution PNG preview. Retrieve available previews as native MCP image content while the production image retains its selected encoding.
 - MCP image jobs can save named production files to an operator-configured directory. Save a completed temporary job with `save_image_job` without reprocessing it.

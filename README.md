@@ -2,6 +2,8 @@
 
 AI-powered image upscaling and background removal using Real-ESRGAN, Waifu2x, and rembg.
 
+See the [documentation index](docs/README.md) for the MCP reference, production specification, and open work.
+
 ## Features
 
 - **Upscaling engines**
@@ -117,6 +119,22 @@ python -m upscale_tools image.jpg --scale 4x --remove-bg
 python -m upscale_tools anime.png --remove-bg --bg-model isnet-anime
 ```
 
+### JSON processing sidecar
+
+Add `--write-sidecar` to save UTF-8 JSON alongside the processed image.
+
+```powershell
+.\run.ps1 .\input.png --scale 4x --enhance --output .\artwork.png --write-sidecar
+```
+
+The sidecar is `artwork.png.json`. Append `.json` to the full output filename when locating it from another app. The CLI writes the sidecar after saving the image and returns an error if metadata publication fails. Use the sidecar after the command exits successfully.
+
+- `schema_version` is `1`. `upscale_tools_version` identifies the producing version.
+- `input` and `output` contain the filename, dimensions, detected or encoded format, byte length, and alpha-channel flag. `jpeg_quality` is populated for JPEG output.
+- `upscale` contains the backend, resolved model, checkpoint filename and SHA-256 when available, device, native and delivered scales, precision, and tiling. Waifu2x identifies its model family and records the denoise level and TTA.
+- `enhancement` reports the applied strength and back-projection option. `background_removal` reports the rembg model and alpha-matting settings. Operations that did not run are `null`.
+- `timings_seconds` contains elapsed wall-clock seconds for `load_image`, `upscale_model_load`, `upscale`, `enhancement`, `background_model_load`, `background_removal`, and `save_image` when those stages run. `total` covers image loading through saving and reporting.
+
 ### Python Library
 
 ```python
@@ -168,6 +186,7 @@ save_image(rgba_img, 'output_upscaled_nobg.png', alpha=final_alpha)
 - `--output PATH` - Output file path (default: adds "_upscaled" suffix)
 - `--format {png,jpg,webp}` - Output format (default: same as input)
 - `--jpeg-quality Q` - JPEG quality 0-100 (default: 95)
+- `--write-sidecar` - Write versioned processing metadata to `<output filename>.json`.
 
 ### Real-ESRGAN Options
 
@@ -272,9 +291,9 @@ Set `output.preview: true` for a processed PNG at the original input dimensions.
 
 Names allow ordinary spaces and Unicode. Use at most 100 characters and 180 UTF-8 bytes. Paths, device names, trailing spaces or periods, and conflicting image extensions are rejected. A matching extension is accepted and replaced with the encoder's canonical spelling. Existing files get numbered alternatives such as `This Is Fine (2).png`. Repeating a save for the same job and case-insensitive name returns its existing file. Saved artwork has no automatic expiration. See the [production specification](docs/Upscaler-MCP-Production-Specification.md).
 
-Each state directory is for a private, trusted operator deployment. The configured owner comes from the server configuration. For access by distinct operators, use separate state directories or add a transport with trusted per-user identity before sharing the deployment. See the [MCP plan](docs/MCP_PLAN.md) for request options, the job lifecycle, and the local, SSH, and ChatGPT verification sequence.
+Each state directory is for a private, trusted operator deployment. The configured owner comes from the server configuration. For access by distinct operators, use separate state directories or add a transport with trusted per-user identity before sharing the deployment. See the [MCP reference](docs/MCP_PLAN.md) for request options, the job lifecycle, and the local, SSH, and ChatGPT verification sequence.
 
-On the GPU server, use `D:\upscaler-mcp\state` for live jobs. Start one worker per RTX 3090 with `--gpu-id 0` and `--gpu-id 1`, sharing the state and model caches. The workers take separate jobs from the same queue. Each upscaling job uses its assigned GPU.
+On the GPU server, start one worker with `--gpu-id 0`. The queue processes jobs serially. Keep using `D:\upscaler-mcp\state` for the worker and stdio service after a restart so they reopen the same job records and staged inputs. See the [MCP reference](docs/MCP_PLAN.md#queue-and-persistence) for lease recovery.
 
 ## Architecture
 

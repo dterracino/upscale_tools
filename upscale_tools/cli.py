@@ -11,10 +11,15 @@ from typing import Tuple
 
 from PIL import Image
 
-from .image_io import load_image, save_image
+from . import __version__
+from .image_io import load_image, resolve_output_format, save_image
 from .image_operations import enhance_image, remove_background_pixels
 from .model_registry import DEFAULT_MODELS, MODELS
-from .upscale_session import UpscaleRequest, UpscaleSession
+from .sidecar import (
+    BackgroundMetadata, EnhancementMetadata, ImageMetadata, UpscaleMetadata,
+    sidecar_path, upscale_metadata, write_sidecar,
+)
+from .upscale_session import UpscaleRequest, UpscaleResult, UpscaleSession
 from .stopwatch import Stopwatch
 from .utils import estimate_memory_usage
 from .constants import (
@@ -153,6 +158,8 @@ Examples:
                        default=DEFAULT_JPEG_QUALITY,
                        metavar='Q',
                        help=f'JPEG quality 0-100 (default: {DEFAULT_JPEG_QUALITY})')
+    parser.add_argument('--write-sidecar', action='store_true',
+                       help='Write processing metadata to <output filename>.json')
     
     args = parser.parse_args()
     if args.mode == 'cpu' and args.gpu_id is not None:
@@ -288,7 +295,7 @@ def perform_upscaling(
     img: Image.Image,
     alpha_channel: Image.Image | None,
     sw: Stopwatch
-) -> Tuple[Image.Image, Image.Image | None]:
+) -> UpscaleResult:
     """
     Perform the upscaling operation.
     
@@ -299,7 +306,7 @@ def perform_upscaling(
         sw: Stopwatch for timing
         
     Returns:
-        Tuple of (upscaled_image, upscaled_alpha)
+        Upscaled pixels and the effective upscaling configuration
         
     Raises:
         SystemExit: If upscaling fails
@@ -319,16 +326,13 @@ def perform_upscaling(
         session.load_model()
         print(f"   Device: {session.device}")
         print(f"   ✓ Model loaded")
-        sw.lap("Model load")
+        sw.lap("upscale_model_load")
         
         print(f"\nRunning neural network upscaling...")
         result = session.upscale(img, alpha_channel)
-        upscaled_img, upscaled_alpha = result.image, result.alpha
-        
-        print(f"   ✓ Upscaling complete! ({upscaled_img.size[0]}×{upscaled_img.size[1]})")
-        sw.lap("Upscaling")
-        
-        return upscaled_img, upscaled_alpha
+        sw.lap("upscale")
+        print(f"   ✓ Upscaling complete! ({result.image.width}×{result.image.height})")
+        return result
         
     except (ImportError, RuntimeError, ValueError) as e:
         print(f"\n❌ Upscaling failed: {e}", file=sys.stderr)
@@ -356,16 +360,13 @@ def apply_quality_enhancement(
         sw: Stopwatch for timing
         
     Returns:
-        Enhanced image (or original upscaled_img if enhancement disabled)
+        Enhanced image
     """
-    if not args.enhance:
-        return upscaled_img
-    
     print(f"\n✨ Applying quality enhancement (strength={args.enhance_strength})...")
     
     enhanced_img = enhance_image(upscaled_img, original_img, scale_factor, args.enhance_strength, args.backproj)
+    sw.lap("enhancement")
     print(f"   ✓ Quality enhancement complete")
-    sw.lap("Quality enhancement")
     
     return enhanced_img
 
@@ -375,7 +376,7 @@ def perform_background_removal(
     alpha: Image.Image | None,
     args: argparse.Namespace,
     sw: Stopwatch
-) -> Tuple[Image.Image, Image.Image]:
+) -> tuple[Image.Image, Image.Image, BackgroundMetadata]:
     """
     Perform background removal on an image.
     
@@ -386,7 +387,7 @@ def perform_background_removal(
         sw: Stopwatch for timing
         
     Returns:
-        Tuple of (image_with_transparent_bg, alpha_mask)
+        Processed RGB image, alpha mask, and effective removal settings
         
     Raises:
         SystemExit: If background removal fails
@@ -408,12 +409,20 @@ def perform_background_removal(
         # Load model
         print(f"   ⏳ Loading background removal model...")
         bg_remover.load_model()
+        sw.lap("background_model_load")
         print(f"   ✓ Model loaded")
         
         result_rgb, alpha_mask = remove_background_pixels(bg_remover, img, alpha)
+        sw.lap("background_removal")
         print(f"   ✓ Background removed")
-        sw.lap("Background removal")
-        return result_rgb, alpha_mask
+        matting = bg_remover.alpha_matting
+        settings = BackgroundMetadata(
+            backend='rembg', model=bg_remover.model_name, alpha_matting=matting,
+            alpha_matting_foreground_threshold=bg_remover.alpha_matting_foreground_threshold if matting else None,
+            alpha_matting_background_threshold=bg_remover.alpha_matting_background_threshold if matting else None,
+            alpha_matting_erode_size=bg_remover.alpha_matting_erode_size if matting else None,
+        )
+        return result_rgb, alpha_mask, settings
 
     except (ImportError, RuntimeError, ValueError) as e:
         print(f"\n❌ Background removal failed: {e}", file=sys.stderr)
@@ -428,8 +437,9 @@ def save_and_report(
     upscaled_alpha: Image.Image | None,
     output_path: Path,
     input_file_size: int,
-    args: argparse.Namespace
-) -> None:
+    args: argparse.Namespace,
+    sw: Stopwatch,
+) -> ImageMetadata:
     """
     Save the upscaled image and report results.
     
@@ -439,14 +449,14 @@ def save_and_report(
         output_path: Where to save the output
         input_file_size: Original file size for comparison
         args: Parsed command-line arguments
+        sw: Stopwatch for timing
         
     Raises:
         SystemExit: If saving fails
     """
     print(f"\n💾 Saving...")
     try:
-        # Determine format
-        output_format = args.format.upper() if args.format else None
+        output_format = resolve_output_format(output_path, args.format)
         
         # Save using our image_io function
         save_image(
@@ -456,14 +466,16 @@ def save_and_report(
             format=output_format,
             quality=args.jpeg_quality
         )
+        sw.lap("save_image")
         
         # Report what we saved
-        if upscaled_alpha is not None:
+        has_alpha = output_format != 'JPEG' and (upscaled_alpha is not None or 'A' in upscaled_img.getbands())
+        if has_alpha:
             print(f"   ✓ Alpha channel restored")
         
-        if output_format == 'WEBP' or (not output_format and output_path.suffix.lower() == '.webp'):
+        if output_format == 'WEBP':
             print(f"   ✓ Saved as WebP (lossless)")
-        elif output_format == 'JPEG' or (not output_format and output_path.suffix.lower() in ('.jpg', '.jpeg')):
+        elif output_format == 'JPEG':
             print(f"   ✓ Saved as JPEG (quality={args.jpeg_quality})")
         else:
             print(f"   ✓ Saved as PNG")
@@ -482,6 +494,10 @@ def save_and_report(
             print(f"   Decrease: {format_file_size(abs(size_increase))} ({size_increase_percent:.1f}%)")
         
         print(f"\n✨ Success! Upscaled image saved to: {output_path}")
+        return ImageMetadata(
+            filename=output_path.name, width=upscaled_img.width, height=upscaled_img.height,
+            format=output_format, byte_length=output_file_size, has_alpha=has_alpha,
+        )
         
     except IOError as e:
         print(f"\n❌ Error: {e}", file=sys.stderr)
@@ -513,15 +529,20 @@ def main() -> None:
     input_path = Path(args.input)
     input_file_size = validate_input_file(input_path)
     output_path = determine_output_path(input_path, args.output, args.remove_bg, scale_factor is not None)
+    metadata_path = sidecar_path(output_path) if args.write_sidecar else None
+    if metadata_path is not None and metadata_path.resolve() == input_path.resolve():
+        print("❌ Error: The sidecar path would overwrite the input image.", file=sys.stderr)
+        sys.exit(1)
     
     # Print configuration
     print_header(args.upscaler, args)
     
-    # Load and validate input image
-    img, alpha_channel, _ = load_and_validate_image(input_path)
-    
-    # Processing workflow
+    upscale: UpscaleMetadata | None = None
+    enhancement: EnhancementMetadata | None = None
+    background: BackgroundMetadata | None = None
     with Stopwatch() as sw:
+        img, alpha_channel, original_format = load_and_validate_image(input_path)
+        sw.lap("load_image")
         upscaled_img = img
         final_alpha = alpha_channel
         
@@ -536,23 +557,44 @@ def main() -> None:
                 tta=args.tta,
                 mode=args.mode,
             )
-            upscaled_img, upscaled_alpha = perform_upscaling(request, img, alpha_channel, sw)
-            final_alpha = upscaled_alpha
-            
-            # Optional quality enhancement
-            upscaled_img = apply_quality_enhancement(
-                upscaled_img, img, scale_factor, args, sw
-            )
+            result = perform_upscaling(request, img, alpha_channel, sw)
+            upscaled_img, final_alpha = result.image, result.alpha
+            if metadata_path is not None:
+                upscale = upscale_metadata(result, request)
+            if args.enhance:
+                args.enhance_strength = min(max(args.enhance_strength, 0), 100)
+                upscaled_img = apply_quality_enhancement(upscaled_img, img, scale_factor, args, sw)
+                enhancement = EnhancementMetadata(strength=args.enhance_strength, back_projection=args.backproj)
         
         # Step 2: Background removal (if requested)
         if args.remove_bg:
             # Remove background from the (potentially upscaled) image
-            bg_removed_img, bg_alpha = perform_background_removal(upscaled_img, final_alpha, args, sw)
-            upscaled_img = bg_removed_img
-            final_alpha = bg_alpha
-    
-    # Save and report results
-    save_and_report(upscaled_img, final_alpha, output_path, input_file_size, args)
+            upscaled_img, final_alpha, background = perform_background_removal(upscaled_img, final_alpha, args, sw)
+
+        output = save_and_report(upscaled_img, final_alpha, output_path, input_file_size, args, sw)
+
+    if metadata_path is not None:
+        timings = {stage: duration for stage, duration, _ in sw.laps}
+        timings['total'] = sw.total_seconds
+        try:
+            write_sidecar(metadata_path, {
+                'schema_version': 1,
+                'upscale_tools_version': __version__,
+                'input': ImageMetadata(
+                    filename=input_path.name, width=img.width, height=img.height, format=original_format,
+                    byte_length=input_file_size, has_alpha=alpha_channel is not None,
+                ),
+                'output': output,
+                'upscale': upscale,
+                'enhancement': enhancement,
+                'background_removal': background,
+                'jpeg_quality': args.jpeg_quality if output['format'] == 'JPEG' else None,
+                'timings_seconds': timings,
+            })
+        except OSError as error:
+            print(f"❌ Error: The image was saved, but writing the sidecar failed: {error}", file=sys.stderr)
+            sys.exit(1)
+        print(f"   Metadata: {metadata_path}")
 
 
 if __name__ == '__main__':

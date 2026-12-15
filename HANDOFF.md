@@ -1,5 +1,7 @@
 # Development handoff
 
+The [documentation index](docs/README.md) links to current references, open work, and the archived review. The sections below record implementation and deployment history.
+
 ## Step 1 · Shared upscaling core
 
 The duplicate Real-ESRGAN module under `legacy/` was removed after checking its public API and model support against `upscale_tools`. The original source remains in Git history.
@@ -24,13 +26,13 @@ The optional Spandrel adapter supports native 4× NMKD Superscale, SwinIR-M real
 
 The December 14 local comparison used only `nude.png` (500 × 889) on the RTX 3080 Ti Laptop GPU, with enhancement disabled. Outputs and timings are in `.cache/model-comparison/20261214-134459/`. The four added models produced exact native dimensions and peaked at 0.97–1.22 GiB of PyTorch-allocated CUDA memory. A fresh-cache SwinIR classical CLI run downloaded and verified its checkpoint and produced a PNG byte-identical to the session run. This is one input size and does not establish model quality rankings or maximum safe dimensions.
 
-Checkpoint sources are linked in the README. OpenModelDB lists NMKD Superscale under WTFPL, and the mirror matched its published hash. SwinIR and Real-ESRGAN Anime 6B use their authors' release files. Benchmark Kandinsky ImageSR 2.0 on a single 3090 during server qualification. Keep VOSR 2.0 as a comparison candidate.
+Checkpoint sources are linked in the README. OpenModelDB lists NMKD Superscale under WTFPL, and the mirror matched its published hash. SwinIR and Real-ESRGAN Anime 6B use their authors' release files. Kandinsky ImageSR 2.0 and VOSR 2.0 remain candidates for a future model comparison.
 
 For the same input, whole-image inference on NMKD and the two SwinIR checkpoints allocated 4.50–5.68 GiB of CUDA memory. In bands around tile boundaries, 99% of absolute color-channel differences between tiled and whole-image output were at most 2 levels on an 8-bit scale. The raw comparison is saved as `tile-comparison.json` alongside the output files.
 
 ## Step 3 · MCP
 
-`upscaler-mcp` is implemented and installed under `D:\upscaler-mcp`. The [MCP plan](docs/MCP_PLAN.md) defines the job and tool contracts. The stdio server and the independent workers share a SQLite queue. One state directory serves a single trusted operator. Scope any live plugin accordingly.
+`upscaler-mcp` is implemented and installed under `D:\upscaler-mcp`. The [MCP reference](docs/MCP_PLAN.md) defines the job and tool contracts. The stdio server and the independent workers share a SQLite queue. One state directory serves a single trusted operator. Scope any live plugin accordingly.
 
 All 229 local tests passed and strict Pyright reported zero findings. Local stdio inference covered upscale only, background removal only, and the combined operation. The stdio transport test reassembled an 11 MiB artifact and verified its SHA-256 after reconnecting.
 
@@ -38,7 +40,7 @@ On the GPU server, a legacy MCP client submitted combined jobs and disconnected.
 
 The installed tunnel client is `D:\tunnel-client\tunnel-client.exe`. The `upscaler-mcp` profile lives in `D:\upscaler-mcp\tunnel-profiles` and reads `CONTROL_PLANE_API_KEY`. The operator saved the key in a Windows-encrypted CLIXML file and loaded it in the PowerShell session running the tunnel. The tunnel's loopback health and readiness endpoints both returned HTTP 200, and the operator confirmed ChatGPT successfully called `get_image_capabilities`. One GPU 0 test worker was started via foreground SSH and reported idle in the live queue. Restart the worker if its SSH session ends.
 
-The first ChatGPT attachment submission reached the live server and was rejected because the state had no configured attachment origins. The updated service logs and returns the rejected HTTPS hostname and excludes the URL path and query. The operator's retry reported `oaisdmntprcentralus.blob.core.windows.net`. Its exact HTTPS origin is now in `D:\upscaler-mcp\state\config.json`. The tunnel relaunched its stdio subprocess, readiness returned HTTP 200, and one GPU worker was idle. Keep fixture access confined to `smoke-state`. [OpenAI Secure MCP Tunnel guide](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels)
+The first ChatGPT attachment submission reached the live server and was rejected because the state had no configured attachment origins. The operator's retry reported `oaisdmntprcentralus.blob.core.windows.net`. Adding its exact HTTPS origin let later submissions reach image validation. Keep fixture access confined to `smoke-state`. [OpenAI Secure MCP Tunnel guide](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels)
 
 On December 15, 2026, ChatGPT supplied `sdmntprcentralus.oaiusercontent.com` for another attachment. Both observed HTTPS origins were initially added to the exact allowlist. OpenAI's file-input contract supplies a download URL without specifying a stable hostname list. [OpenAI file input reference](https://developers.openai.com/plugins/reference#define-file-inputs)
 
@@ -58,12 +60,26 @@ Named jobs remain running while saving. A persistence failure reports a terminal
 
 Validation covered 239 unit tests, strict Pyright, and real NMKD 4× GPU inference on the local 3080 Ti. The isolated SSH and stdio run under `D:\upscaler-mcp\phase1-smoke-20261214-160642` used RTX 3090 GPU 1. It verified automatic naming, an unnamed combined upscale/enhance/background-removal job, later saving without reprocessing, collision suffixes, and SHA-256 checks on both 256 × 160 RGBA PNGs. The live tunnel and its configuration were left in place.
 
+The operator confirmed that the filename and result information in live ChatGPT matched the file in the GPU server's `ready` folder. This closes the live named-file acceptance check. The GPU smoke tests provide the separate byte-integrity checks.
+
 ## Optional preview and live production deployment
 
 `output.preview` defaults to `false`. The worker uses the final processed pixels and alpha to encode an original-input-resolution PNG. `get_image_job_result` reports `preview_available` and `get_image_job_preview` returns native MCP image content. The PNG shares temporary job retention, including when the production artifact was saved. Preview failure and the 7 MiB raw transport ceiling leave the production artifact intact. Idempotency comparison treats old jobs that omitted `preview` as equivalent to `preview: false`.
 
 The isolated SSH and stdio run under `D:\upscaler-mcp\preview-smoke-20261214-161843` validated a named 256 × 160 WebP and a 64 × 40 PNG preview with alpha on RTX 3090 GPU 0. The wheel from that directory was installed in the live venv. `D:\upscaler-mcp\state\config.json` now points at `D:\upscaler-mcp\ready` while the existing attachment origins and model limits are retained. The tunnel relaunched its stdio child and the GPU 0 worker was restarted. The previous configuration is in `live-config-before.json` in the staging folder.
 
-ChatGPT job `4d013914-178c-49c9-b6c4-fef03f65a855` succeeded and generated a 1536 × 1024 RGBA PNG. The native preview tool returned that image over stdio, but the operator did not see the image in ChatGPT. The preview tool now advertises the `ui://upscaler/preview-v1.html` MCP Apps resource, which renders the native image content from the tool-result notification. The metadata-only result tool points to the preview tool when a PNG is available. A sandboxed headless Chrome run verified the component renders a PNG through the bridge. Refresh the ChatGPT plugin's tools to test inline rendering on the existing job before its preview expires.
+ChatGPT job `4d013914-178c-49c9-b6c4-fef03f65a855` succeeded and generated a 1536 × 1024 RGBA PNG. The native preview tool returned the image over stdio. A subsequent experiment added an inline MCP Apps preview, which rendered a PNG in a headless browser test.
 
 The operator confirmed that repeated calls to `get_image_job_preview` let ChatGPT evaluate the image without exhausting its context. The `show_image_job_preview` widget exhausted context when the preview rendered, even though its raw response contained a single base64 copy in `_meta`. The widget and display tool were removed. The [ChatGPT preview compatibility note](docs/Upscaler-MCP-Production-Specification.md#chatgpt-preview-compatibility) records the observations and the unverified explanation. `get_image_job_preview` remains the only preview tool and returns exactly one native PNG image block.
+
+## Single worker and restart recovery
+
+The operator chose one GPU worker backed by the queue. The focused MCP and artifact-persistence suite passed all 14 tests, including re-opening the queue after a stdio process exits, reclaiming an expired lease, and saving a checkpointed result with a fresh worker. A read-only SSH check confirmed the live SQLite database and running processes. The check found no matching Windows startup task or service. Automatic startup after a full reboot remains unverified.
+
+## Phase 2 direction
+
+Build the profile resolver before adding the first T-shirt artwork profile. Inherit server and parent-profile values and apply sparse JSON overrides at field level. Record the resolved versioned settings at submission. The profile's server-configured destination hands the completed image to Laurie's agent, which owns the Printify and Etsy draft workflow. [Production profile design](docs/Upscaler-MCP-Production-Specification.md#phase-2--production-profiles-future-work)
+
+## CLI JSON sidecars
+
+AI Enhance can run the independently installed CLI with `--write-sidecar` and read `<output filename>.json` once the command succeeds. The versioned UTF-8 JSON records the resolved operations and image metadata with elapsed timings in seconds. The CLI publishes it atomically after saving the image. [JSON sidecar contract](README.md#json-processing-sidecar)

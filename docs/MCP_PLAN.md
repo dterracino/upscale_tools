@@ -1,8 +1,8 @@
-# Upscaler MCP implementation plan
+# Upscaler MCP reference
 
 ## Scope
 
-Deploy a private `upscaler-mcp` server alongside an independent image worker. The server accepts one attached image per job, queues it, and returns a UUID. A consumer can reconnect, poll status, and retrieve metadata about the server-local result. The CLI and the worker share the same image processing code and model registry. The [production specification](Upscaler-MCP-Production-Specification.md) defines the local file workflow and future profiles.
+The private `upscaler-mcp` server runs alongside an independent image worker. The server accepts one attached image per job, queues it, and returns a UUID. A consumer can reconnect, poll status, and retrieve metadata about the server-local result. The CLI and the worker share the same upscaling code and model registry. The [production specification](Upscaler-MCP-Production-Specification.md) defines the local file workflow and future profiles.
 
 Use a single submission tool. Background removal alone is a first-class request with `remove_background` as its only operation. Combined requests run upscaling first, then enhancement, then background removal.
 
@@ -40,7 +40,9 @@ The deployment controls GPU assignment, model availability, and filesystem locat
 3. An independent worker atomically claims the oldest eligible job. Store a claim token, lease, and attempt count. Keep the lease alive during inference. Fence result publication by claim token so an old worker cannot publish after its job is reclaimed. Allow one recovery retry for an interrupted worker; validation and processing errors are terminal.
 4. Checkpoint the encoded result in temporary storage. For named jobs, publish the production copy before marking the job `succeeded`. A persistence failure preserves the temporary result for retry. Remove the input after processing and expire temporary results according to `result_ttl_seconds`. Keep saved metadata and production files beyond temporary expiration. Scope UUID lookup and idempotency keys to the authenticated caller.
 
-Start with a configurable limit of 16 pending jobs and one GPU worker. Enable a second worker for the second RTX 3090 after concurrent claim and recovery tests pass. Each job runs on one worker and one GPU. Publish per-model image limits only after testing the target system.
+The queue capacity defaults to 16 pending jobs. The deployment uses one GPU worker and processes one job at a time. Use `get_image_capabilities` to read the deployment's effective per-model limits.
+
+The queue and staged input files live under a persistent state root. On the GPU server, restart the worker and stdio service with `D:\upscaler-mcp\state` so they reopen the same `jobs.sqlite3` database and `files` directory. Queued jobs retain their IDs and order. An interrupted job can be reclaimed once its lease expires (40 seconds after the last heartbeat). If a named job already encoded its result, the new worker retries saving that result without rerunning inference. Queue recovery starts when the worker comes back online. Verify Windows startup separately if the deployment must recover without an operator after a reboot.
 
 The stdio deployment binds each server and state directory to a configured trusted operator. Job callers cannot choose that owner. Before sharing one state directory across multiple users, provide trusted per-user identity at the transport boundary. Keep the fixture directory disabled for live traffic. `public_https` allows changing attachment hostnames in a trusted personal deployment. Both attachment modes require public HTTPS destinations on port 443, pin the connection to a validated address, and reject redirects. `allowlist` additionally requires an exact configured origin.
 
@@ -51,7 +53,7 @@ The stdio deployment binds each server and state directory to a configured trust
 - Secure MCP Tunnel has a 120-second request deadline and a 10 MiB limit on each serialized request or response. Keep submission focused on validation and staging. Results contain metadata and the path to a saved file on the internal server. [Secure MCP Tunnel limits](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels#limits)
 - Use the native image result for visual evaluation. See the [ChatGPT preview compatibility note](Upscaler-MCP-Production-Specification.md#chatgpt-preview-compatibility) before changing preview delivery.
 
-## Implementation and acceptance order
+## Release verification
 
 1. **Local checks.** Exercise protocol discovery, image operations, queue behavior, persistence, and expiration. Run the CLI regression suite.
 2. **GPU server over SSH and stdio.** Run a named GPU job, disconnect, reconnect from a fresh stdio session, and check its metadata and saved bytes. Verify a save retry and concurrent file naming.

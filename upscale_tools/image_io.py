@@ -62,6 +62,14 @@ def load_image(filepath: str | Path) -> Tuple[Image.Image, Optional[Image.Image]
         return img.convert('RGB'), alpha_channel, original_format
 
 
+def resolve_output_format(filepath: Path, format: str | None) -> str:
+    """Resolve the encoder format from an explicit override or the output suffix."""
+    if format:
+        normalized = format.upper()
+        return 'JPEG' if normalized == 'JPG' else normalized
+    return {'.jpg': 'JPEG', '.jpeg': 'JPEG', '.webp': 'WEBP'}.get(filepath.suffix.lower(), 'PNG')
+
+
 def save_image(
     img: Image.Image,
     filepath: str | Path,
@@ -101,23 +109,7 @@ def save_image(
         img = img.copy()  # Don't modify original
         img.putalpha(alpha)
     
-    # Determine format
-    if format:
-        save_format = format.upper()
-        if save_format == 'JPG':
-            save_format = 'JPEG'
-    else:
-        # Infer from extension
-        ext = filepath.suffix.lower()
-        if ext in ('.jpg', '.jpeg'):
-            save_format = 'JPEG'
-        elif ext == '.webp':
-            save_format = 'WEBP'
-        elif ext == '.png':
-            save_format = 'PNG'
-        else:
-            # Default to PNG for unknown extensions
-            save_format = 'PNG'
+    save_format = resolve_output_format(filepath, format)
     
     # Save with format-specific options
     try:
