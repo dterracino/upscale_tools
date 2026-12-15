@@ -41,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added an opt-in public HTTPS attachment policy that supports changing source hostnames, pins validated destination IPs, and audits hostnames without logging signed URLs.
 - MCP submissions can request an original-resolution PNG preview. Retrieve available previews as native MCP image content while the production image retains its selected encoding.
 - MCP image jobs can save named production files to an operator-configured directory. Save a completed temporary job with `save_image_job` without reprocessing it.
 - Added optional `upscaler-mcp` stdio and worker commands with a durable SQLite queue, typed image operations, status polling, and chunked full-resolution downloads.

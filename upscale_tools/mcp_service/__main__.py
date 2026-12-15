@@ -30,6 +30,8 @@ def main() -> None:
     worker.add_argument('--once', action='store_true', help='Process at most one queued job')
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO)
+    # Attachment URLs can carry short-lived credentials. Audit hostnames in our downloader.
+    logging.getLogger('httpx2').setLevel(logging.WARNING)
     root: Path = args.root.resolve()
     settings = ServiceSettings.from_file(root / 'config.json')
     logging.info('MCP command=%s root=%s settings=%s', args.command, root, settings.model_dump_json())

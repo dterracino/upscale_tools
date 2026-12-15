@@ -1,24 +1,19 @@
-"""Stage a bounded image from a configured attachment origin or test fixture."""
+"""Stage a bounded image from a public HTTPS attachment or an enabled test fixture."""
 
+import asyncio
 import hashlib
-import logging
 import os
-import re
-import time
-from collections.abc import Generator, Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from urllib.parse import unquote, urlsplit
 
-import httpx2
 from PIL import Image
 
 from .jobs import JobError
+from .public_download import download_attachment
 from .settings import Attachment, JobOptions, ServiceSettings
-
-_LOG = logging.getLogger(__name__)
-
 
 @contextmanager
 def stage_attachment(
@@ -29,57 +24,42 @@ def stage_attachment(
     try:
         digest = hashlib.sha256()
         size = 0
-        with _attachment_bytes(image, settings) as chunks, staging.open('wb') as target:
-            for chunk in chunks:
+        with staging.open('wb') as target:
+            def write(chunk: bytes) -> None:
+                nonlocal size
                 size += len(chunk)
                 if size > settings.max_input_bytes:
                     raise JobError('image_too_large', 'The attachment exceeds the input byte limit.')
                 digest.update(chunk)
                 target.write(chunk)
+            fixture = _fixture_path(image.download_url, settings.fixture_directory)
+            if fixture is not None:
+                with fixture.open('rb') as source:
+                    while chunk := source.read(64 * 1024):
+                        write(chunk)
+            else:
+                origins = settings.attachment_origins if settings.attachment_policy == 'allowlist' else None
+                asyncio.run(download_attachment(image.download_url, write, origins))
         _validate_image(staging, job, settings)
         yield staging, digest.hexdigest()
     finally:
         staging.unlink(missing_ok=True)
 
 
-@contextmanager
-def _attachment_bytes(image: Attachment, settings: ServiceSettings) -> Generator[Iterator[bytes]]:
-    parsed = urlsplit(image.download_url)
-    if parsed.scheme == 'file' and settings.fixture_directory and not parsed.netloc:
+def _fixture_path(url: str, fixture_directory: str | None) -> Path | None:
+    if fixture_directory is not None and url.startswith('file:'):
+        parsed = urlsplit(url)
+        if parsed.netloc:
+            return None
         local_path = unquote(parsed.path)
         if os.name == 'nt' and len(local_path) > 2 and local_path[0] == '/' and local_path[2] == ':':
             local_path = local_path[1:]
-        fixture_root = Path(settings.fixture_directory).resolve()
+        fixture_root = Path(fixture_directory).resolve()
         candidate = Path(local_path)
         source = candidate.resolve() if candidate.is_relative_to(fixture_root) else None
         if source is not None and source.is_relative_to(fixture_root) and source.is_file():
-            with source.open('rb') as handle:
-                yield iter(lambda: handle.read(64 * 1024), b'')
-            return
-
-    origin = f'{parsed.scheme}://{parsed.netloc.lower()}'
-    if parsed.scheme != 'https' or parsed.username is not None or origin not in settings.attachment_origins:
-        message = 'The attachment must come from a configured image source.'
-        host = parsed.hostname or ''
-        if parsed.scheme == 'https' and re.fullmatch(r'[a-z0-9.-]{1,253}', host):
-            _LOG.info('Rejected attachment hostname: %s', host)
-            message += f' Attachment hostname: {host}.'
-        raise JobError('attachment_origin', message)
-    deadline = time.monotonic() + 20
-    try:
-        with httpx2.Client(follow_redirects=False, trust_env=False, timeout=5) as client:
-            with client.stream('GET', image.download_url, headers={'Accept-Encoding': 'identity'}) as response:
-                response.raise_for_status()
-                yield _timed_chunks(response, deadline)
-    except httpx2.HTTPError:
-        raise JobError('attachment_unavailable', 'Could not download the attachment. Reattach the image and retry.') from None
-
-
-def _timed_chunks(response: httpx2.Response, deadline: float) -> Iterator[bytes]:
-    for chunk in response.iter_raw():
-        if time.monotonic() >= deadline:
-            raise JobError('attachment_timeout', 'The attachment download exceeded its time budget.')
-        yield chunk
+            return source
+    return None
 
 
 def _validate_image(path: Path, job: JobOptions, settings: ServiceSettings) -> None:

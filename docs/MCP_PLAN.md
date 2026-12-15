@@ -42,7 +42,7 @@ The deployment controls GPU assignment, model availability, and filesystem locat
 
 Start with a configurable limit of 16 pending jobs and one GPU worker. Enable a second worker for the second RTX 3090 after concurrent claim and recovery tests pass. Each job runs on one worker and one GPU. Publish per-model image limits only after testing the target system.
 
-The stdio deployment binds each server and state directory to a configured trusted operator. Job callers cannot choose that owner. Before sharing one state directory across multiple users, provide trusted per-user identity at the transport boundary. Keep the fixture directory disabled for live traffic and configure exact HTTPS attachment origins.
+The stdio deployment binds each server and state directory to a configured trusted operator. Job callers cannot choose that owner. Before sharing one state directory across multiple users, provide trusted per-user identity at the transport boundary. Keep the fixture directory disabled for live traffic. `public_https` allows changing attachment hostnames in a trusted personal deployment. Both attachment modes require public HTTPS destinations on port 443, pin the connection to a validated address, and reject redirects. `allowlist` additionally requires an exact configured origin.
 
 ## Protocol and file delivery
 

@@ -76,6 +76,7 @@ class JobOptions(_Settings):
 class ServiceSettings(_Settings):
     owner: str = Field(default='local', min_length=1, max_length=100)
     output_directory: str | None = Field(default=None, min_length=1)
+    attachment_policy: Literal['allowlist', 'public_https'] = 'allowlist'
     attachment_origins: tuple[str, ...] = ()
     fixture_directory: str | None = None
     models: tuple[str, ...] = tuple(key for key in MODELS if MODELS[key].engine != 'waifu2x')
