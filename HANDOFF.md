@@ -83,3 +83,5 @@ Build the profile resolver before adding the first T-shirt artwork profile. Inhe
 ## CLI JSON sidecars
 
 AI Enhance can run the independently installed CLI with `--write-sidecar` and read `<output filename>.json` once the command succeeds. The versioned UTF-8 JSON records the resolved operations and image metadata with elapsed timings in seconds. The CLI publishes it atomically after saving the image. [JSON sidecar contract](README.md#json-processing-sidecar)
+
+Standalone background removal on Windows used to fall back to CPU after ONNX Runtime failed to find `cublasLt64_12.dll`. The CUDA 12.8 PyTorch wheel already contained the DLL. The shared background-removal adapter now calls ONNX Runtime's preload API before opening a CUDA-capable Windows session, including when the caller has never imported PyTorch.

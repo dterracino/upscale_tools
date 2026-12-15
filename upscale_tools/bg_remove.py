@@ -5,6 +5,7 @@ rembg is a tool to remove images background using deep learning models.
 It uses U2-Net for accurate subject segmentation and background removal.
 """
 
+import sys
 from typing import Tuple
 from PIL import Image
 from .constants import ERROR_REMBG_DEPS, REMBG_MODELS
@@ -20,6 +21,19 @@ except ImportError as e:
 
 REMBG_AVAILABLE = new_session is not None
 REMBG_ERROR = _rembg_error
+
+
+def _preload_cuda_dlls() -> None:
+    """Make the environment's CUDA libraries visible before ONNX creates a session."""
+    if sys.platform != 'win32':
+        return
+    try:
+        from onnxruntime import get_available_providers, preload_dlls
+    except ImportError:
+        # Older ONNX Runtime releases do not expose the preload API.
+        return
+    if 'CUDAExecutionProvider' in get_available_providers():
+        preload_dlls()
 
 
 class BackgroundRemover:
@@ -90,6 +104,7 @@ class BackgroundRemover:
         # Create rembg session with selected model
         if new_session is None:
             raise ImportError(ERROR_REMBG_DEPS.format(error=REMBG_ERROR))
+        _preload_cuda_dlls()
         self.session = new_session(self.model_name)
     
     def remove_background(

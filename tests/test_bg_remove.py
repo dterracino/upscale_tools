@@ -102,6 +102,26 @@ class TestBackgroundRemoverInit(unittest.TestCase):
 
 class TestBackgroundRemoverLoadModel(unittest.TestCase):
     """Test BackgroundRemover model loading."""
+
+    @patch('upscale_tools.bg_remove.REMBG_AVAILABLE', True)
+    @patch('upscale_tools.bg_remove.new_session')
+    def test_windows_preloads_libraries_before_starting_a_cuda_session(self, mock_new_session):
+        from upscale_tools.bg_remove import BackgroundRemover
+
+        for cuda in (True, False):
+            with self.subTest(cuda=cuda):
+                mocks = MagicMock()
+                mocks.attach_mock(mock_new_session, 'new_session')
+                mock_new_session.reset_mock()
+                mocks.ort.get_available_providers.return_value = (
+                    ['CUDAExecutionProvider', 'CPUExecutionProvider'] if cuda else ['CPUExecutionProvider']
+                )
+                with patch.dict(sys.modules, {'onnxruntime': mocks.ort}), patch.object(sys, 'platform', 'win32'):
+                    BackgroundRemover('u2netp').load_model()
+                expected = [call.ort.get_available_providers()]
+                if cuda:
+                    expected.append(call.ort.preload_dlls())
+                self.assertEqual(mocks.mock_calls, [*expected, call.new_session('u2netp')])
     
     @patch('upscale_tools.bg_remove.REMBG_AVAILABLE', True)
     @patch('upscale_tools.bg_remove.new_session')
