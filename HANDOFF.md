@@ -78,7 +78,7 @@ The operator chose one GPU worker backed by the queue. The focused MCP and artif
 
 ## Phase 2 direction
 
-Build the profile resolver before adding the first T-shirt artwork profile. Inherit server and parent-profile values and apply sparse JSON overrides at field level. Record the resolved versioned settings at submission. The profile's server-configured destination hands the completed image to Laurie's agent, which owns the Printify and Etsy draft workflow. [Production profile design](docs/Upscaler-MCP-Production-Specification.md#phase-2--production-profiles-future-work)
+The next implementation is pending review of the [shared MCP deployment plan](docs/MCP-SHARED-DEPLOYMENT-PLAN.md). It proposes separate tunnel profiles for the two ChatGPT workspaces, one loopback HTTP MCP server, one SQLite queue and GPU worker, shared jobs and Ready folders, and a Windows PySide6 dashboard. The first profile feature is folder routing. Full processing recipes, inheritance, and persisted effective settings remain in the [production profile design](docs/Upscaler-MCP-Production-Specification.md#phase-2--production-profiles-future-work).
 
 ## CLI JSON sidecars
 

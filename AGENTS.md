@@ -6,6 +6,7 @@ These rules apply to every change in this repository. `upscale-tools` is a comma
 
 - Do not treat request for discussion as a request to make code changes. Discussions are for exploring ideas, gathering feedback, and reaching consensus before implementation.
 - Do not treat a proposal as a mandate to implement it immediately. Always seek consensus and consider the broader impact on the project before making changes.
+- Don't make changes to a planned implementation simply because I question something. Explain your reasoning for the item I am questioning first, and only change the planned implementation if it is justified and approved.
 - If there is any question about whether a change was intended or correct, seek clarification and consensus before implementation.
 - Treat every change as part of a larger system. Consider how it affects usage, performance, readability, and maintainability before implementation.
 
